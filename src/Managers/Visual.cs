@@ -473,6 +473,30 @@ public static class Visual
     #region Level
 
     /// <summary>
+    /// A Harmony postfix on <c>Tile.GetVisualSkinTypeForTile</c>.
+    /// It gives the custom skin of an Elyrion climate tile in place of the default skin.
+    /// </summary>
+    /// <remarks>
+    /// The game gives the default skin for each tile with the Elyrion climate, unless the climate spreads or the owner has the DarkElf skin.
+    /// Without this patch, terrain sprites of a custom Elyrion skin, for example <c>forest_myskin</c>, are never used.
+    /// The patch changes the result only when it is <see cref="SkinType.Default"/>, the climate is Elyrion and the tile skin is a custom skin.
+    /// A game skin, a spreading climate and the DarkElf skin give other results, so the patch does not change them.
+    /// </remarks>
+    /// <param name="__instance">The tile.</param>
+    /// <param name="__result">The visual skin of the tile. The patch can change it.</param>
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(Tile), nameof(Tile.GetVisualSkinTypeForTile))]
+    private static void Tile_GetVisualSkinTypeForTile(Tile __instance, ref SkinType __result)
+    {
+        if (__result != SkinType.Default)
+            return;
+
+        TileData data = __instance.Data;
+        if (data != null && data.climate == TribeType.Elyrion && (int)data.Skin >= Plugin.AUTOIDX_STARTS_FROM)
+            __result = data.Skin;
+    }
+
+    /// <summary>
     /// A Harmony postfix on <c>Tile.RenderDebug</c>.
     /// If the <c>showCoordinates</c> setting is on, it adds a child object with white text that shows the tile coordinates.
     /// The text uses the terrain sorting layer, above the tile.
