@@ -29,12 +29,16 @@ Field names are case-sensitive.
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
-| `name` | string | — | The name of the source image. |
+| `name` | string | — | The name of the source image. For `Outer`, write it in lowercase. |
 | `originType` | `"Outer"` or `"Inner"` | `"Outer"` | `Outer`: the source is a texture of a mod, by its [texture name](textures.md#texture-names). `Inner`: the source is a sprite of the game, by its sprite name. |
 
 PolyMod makes `Outer` sprites when the game data loads, and `Inner` sprites when the start screen opens, because the game sprites are not loaded before that.
 
-If the source texture or game sprite does not exist, PolyMod skips the entry. For a missing `Inner` sprite, it writes a warning to the log.
+An `Outer` source must be a `.png` texture. It cannot be another entry of a sprites file. For example, if `ship_tint` is made from `ship` with an `outline`, `ship_tint_outline` cannot use `ship_tint` as its source. Use `ship` as the source of both entries.
+
+An `Outer` source never falls back to a game sprite. If the texture does not exist, PolyMod skips the entry and does not write anything to the log. When the entry has the name of a vanilla sprite, the game then shows its own sprite, without the settings of the entry. To use a game sprite as the source, set `originType` to `Inner`.
+
+If an `Inner` game sprite does not exist, PolyMod skips the entry and writes a warning to the log.
 
 ## Examples
 
@@ -101,8 +105,33 @@ Units have an outline sprite next to each body sprite, named like the sprite plu
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
-| `thickness` | integer | `8` | How far the silhouette grows around the visible pixels of the shape, in pixels. |
-| `color` | text or `null` | `"#FFFFFF"` | The color of the silhouette, as `#RRGGBB` or `#RRGGBBAA`. Keep white for outlines that the game tints. With `null`, PolyMod does not fill a color: the image keeps its own pixels, and only the blur changes it. `thickness` is then not used. |
-| `blur` | number | `0` | The radius of a Gaussian blur, in pixels. `0` gives a hard edge. |
+| `thickness` | integer | `8` | How far the silhouette grows around the visible pixels of the shape, in pixels. With `0`, the silhouette has exactly the shape of the source and does not grow. |
+| `color` | text or `null` | `"#FFFFFF"` | The color of the silhouette, as `#RRGGBB` or `#RRGGBBAA`. Keep white for outlines and tints that the game tints. With `null`, PolyMod does not fill a color: the image keeps its own pixels, and only the blur changes it. `thickness` is then not used. |
+| `blur` | number | `32` | The radius of a Gaussian blur, in pixels. Set `0` for a hard edge with no blur. |
 
-PolyMod makes the texture larger by the thickness and by the reach of the blur, so the blur is never cut at the edge of the texture. The pixels per unit stay the same, so the outline does not change size in the world. PolyMod also moves the pivot by the added pixels: the outline gets the `pivot` and `pixelsPerUnit` of its source sprite info, so it lines up with the source without extra settings.
+> [!IMPORTANT]
+> The default `blur` is `32`, so an `outline` object without `blur` is blurred. Write `"blur": 0` to turn the blur off.
+
+A pixel of the source counts as visible if its alpha is more than 2 (of 255). PolyMod fills each visible pixel with the full color, so the silhouette has no soft edges, even with `thickness` `0`. Holes in the shape stay empty: the silhouette only grows by `thickness`, so a hole closes only if it is narrower than twice the thickness.
+
+PolyMod makes the texture larger by the thickness and by the reach of the blur, so the blur is never cut at the edge of the texture. With `thickness` `0` and `blur` `0`, the texture keeps its size. The pixels per unit stay the same, so the outline does not change size in the world. PolyMod also moves the pivot by the added pixels: the outline gets the `pivot` and `pixelsPerUnit` of its source sprite info, so it lines up with the source without extra settings.
+
+#### Making a tint sprite
+
+Some unit parts have a tint sprite, which the game colors with the tribe color. To make a white tint with exactly the shape of the source, set `thickness` and `blur` to `0`:
+
+```json
+{
+	"unit_scoutship_tint_myskin": {
+		"spriteOrigin": {
+			"name": "unit_scoutship_myskin"
+		},
+		"outline": {
+			"thickness": 0,
+			"blur": 0
+		}
+	}
+}
+```
+
+The tint covers the whole source shape. If only a part of the image should get the tribe color, draw the tint as its own `.png`.

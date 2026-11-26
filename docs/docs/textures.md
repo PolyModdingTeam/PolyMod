@@ -63,7 +63,7 @@ PolyMod makes the sprite with these default settings:
 | Setting | Default |
 | --- | --- |
 | Pixels per unit | `2112` |
-| Pivot | `[0.5, 0]` for names that start with `field`, `[0.5, -0.375]` for names that start with `mountain`, and `[0.5, 0.5]` for all other names |
+| Pivot | `[0.5, 0]` if the part of the name before the first `_` is `field`, `[0.5, -0.375]` if that part is `mountain`, and `[0.5, 0.5]` for all other names. For example, `field_hawji` gets `[0.5, 0]`, but `fields` does not. |
 
 Use a [`sprites.json` file](sprites.md) to change these settings for a sprite.
 
