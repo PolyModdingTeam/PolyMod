@@ -253,39 +253,39 @@ internal static class Dumper
             Directory.CreateDirectory(Plugin.PREFABS_DUMP_PATH);
             PrefabsInfo prefabsInfo = new();
 
-            foreach (var entry in Prefabs.unitsNew)
+            foreach (PrefabManager.UnitPrefabData unitPrefabData in PrefabManager.instance.unitPrefabs)
             {
-                List<VisualPartInfo>? visualParts = CollectVisualParts(entry.Value, entry.Key.unitType);
+                List<VisualPartInfo>? visualParts = CollectVisualParts(unitPrefabData.prefab, unitPrefabData.type);
                 if (visualParts == null) continue;
 
                 prefabsInfo.units.Add(new UnitPrefabInfo
                 {
-                    headPositionMarker = GetHeadPositionMarkerName(entry.Value),
-                    skinnedKey = entry.Key,
+                    headPositionMarker = GetHeadPositionMarkerName(unitPrefabData.prefab),
+                    skinnedKey = new SkinnedKey(unitPrefabData.type, unitPrefabData.tribe, unitPrefabData.skin),
                     visualParts = visualParts,
                 });
             }
 
-            foreach (var entry in PrefabManager.improvements)
+            foreach (PrefabManager.ImprovementPrefabData improvementPrefabData in PrefabManager.instance.improvementPrefabs)
             {
-                List<VisualPartInfo>? visualParts = CollectVisualParts(entry.Value, entry.Key);
+                List<VisualPartInfo>? visualParts = CollectVisualParts(improvementPrefabData.prefab, improvementPrefabData.type);
                 if (visualParts == null) continue;
 
                 prefabsInfo.improvements.Add(new ImprovementPrefabInfo
                 {
-                    improvementType = entry.Key,
+                    improvementType = improvementPrefabData.type,
                     visualParts = visualParts,
                 });
             }
 
-            foreach (var entry in PrefabManager.resources)
+            foreach (PrefabManager.ResourcePrefabData resourcePrefabData in PrefabManager.instance.resourcePrefabs)
             {
-                List<VisualPartInfo>? visualParts = CollectVisualParts(entry.Value, entry.Key);
+                List<VisualPartInfo>? visualParts = CollectVisualParts(resourcePrefabData.prefab, resourcePrefabData.type);
                 if (visualParts == null) continue;
 
                 prefabsInfo.resources.Add(new ResourcePrefabInfo
                 {
-                    resourceType = entry.Key,
+                    resourceType = resourcePrefabData.type,
                     visualParts = visualParts,
                 });
             }
