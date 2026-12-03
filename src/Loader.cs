@@ -1073,7 +1073,7 @@ public static class Loader
     /// Loads the prefab files in <see cref="Registry.filesQueueToBeProcessedAfterGLDMerge"/>.
     /// </summary>
     /// <remarks>
-    /// The method loads each file with <see cref="LoadPrefabFile"/>.
+    /// The method loads each file with <see cref="ProcessPrefabFiles"/>.
     /// If an error occurs, the method writes the error to the log and stops.
     /// </remarks>
     internal static void ProcessFilesQueue()
@@ -1082,7 +1082,7 @@ public static class Loader
         {
             foreach ((Mod mod, Mod.File file) in Registry.filesQueueToBeProcessedAfterGLDMerge)
             {
-                LoadPrefabFile(mod, file);
+                ProcessPrefabFiles(mod, file);
             }
         }
         catch (Exception e)
@@ -1104,7 +1104,7 @@ public static class Loader
     /// <param name="mod">The mod that contains the file.</param>
     /// <param name="file">The file to load.</param>
     /// <returns>True if the file is a prefab file, false otherwise.</returns>
-    internal static bool LoadPrefabFile(Mod mod, Mod.File file)
+    internal static void ProcessPrefabFiles(Mod mod, Mod.File file)
     {
         string fileName = Path.GetFileName(file.name);
         if (Regex.IsMatch(fileName, @"^prefabs(?:_(.*))?\.json$"))
@@ -1115,9 +1115,6 @@ public static class Loader
             LoadImprovementPrefabFile(mod, file);
         else if (Regex.IsMatch(fileName, @"^resourcePrefab(?:_(.*))?\.json$"))
             LoadResourcePrefabFile(mod, file);
-        else
-            return false;
-        return true;
     }
 
     /// <summary>

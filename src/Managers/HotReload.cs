@@ -163,7 +163,7 @@ public static class HotReload
                 if (Path.GetExtension(file.name) == ".png")
                     Loader.LoadTextureFile(mod, file);
                 else
-                    Loader.LoadPrefabFile(mod, file);
+                    Loader.ProcessPrefabFiles(mod, file);
             }
         }
     }
