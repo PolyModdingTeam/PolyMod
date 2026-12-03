@@ -203,10 +203,8 @@ internal static class Hub
         }
     }
 
-    /// <summary>
-    /// Postfix patch for <c>GameManager.Update</c>. It opens the hub popup when the user pushes Ctrl+Tab.
-    /// The patch does nothing if a popup that the hub opened is still on the screen.
-    /// </summary>
+    // Postfix patch for GameManager.Update. It opens the hub popup when the user pushes Ctrl+Tab.
+    // The patch does nothing if a popup that the hub opened is still on the screen.
     // [HarmonyPostfix]
     // [HarmonyPatch(typeof(GameManager), nameof(GameManager.Update))]
     // private static void GameManager_Update()
