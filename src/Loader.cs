@@ -315,34 +315,7 @@ public static class Loader
             .ToArray();
         foreach (var modContainer in modContainers)
         {
-            Mod.Manifest? manifest = null;
-            List<Mod.File> files = new();
-
-            // Load mod from directory or zip archive
-            if (Directory.Exists(modContainer))
-            {
-                foreach (var file in Directory.GetFiles(modContainer, "*", SearchOption.AllDirectories))
-                {
-                    ProcessModFile(
-                        Path.GetRelativePath(modContainer, file),
-                        File.ReadAllBytes(file),
-                        files,
-                        ref manifest
-                    );
-                }
-            }
-            else
-            {
-                foreach (var entry in new ZipArchive(File.OpenRead(modContainer)).Entries)
-                {
-                    ProcessModFile(
-                        entry.FullName,
-                        entry.ReadBytes(),
-                        files,
-                        ref manifest
-                    );
-                }
-            }
+            List<Mod.File> files = ReadModContainer(modContainer, out Mod.Manifest? manifest);
             #region ValidateManifest()
             if (manifest == null)
             {
@@ -384,11 +357,53 @@ public static class Loader
                 manifest,
                 Mod.Status.Success,
                 files
-            ));
+            )
+            {
+                path = modContainer,
+            });
             Plugin.logger.LogInfo($"Registered mod {manifest.id}");
         }
 
         CheckDependencies(mods);
+    }
+
+    /// <summary>
+    /// Reads all files of a mod from a directory, or from a <c>.polymod</c> or <c>.zip</c> archive.
+    /// </summary>
+    /// <param name="modContainer">The path of the directory or the archive.</param>
+    /// <param name="manifest">The manifest from <c>manifest.json</c> at the root, or null if the mod has no manifest.</param>
+    /// <returns>The files of the mod, without <c>manifest.json</c>.</returns>
+    internal static List<Mod.File> ReadModContainer(string modContainer, out Mod.Manifest? manifest)
+    {
+        manifest = null;
+        List<Mod.File> files = new();
+
+        if (Directory.Exists(modContainer))
+        {
+            foreach (var file in Directory.GetFiles(modContainer, "*", SearchOption.AllDirectories))
+            {
+                ProcessModFile(
+                    Path.GetRelativePath(modContainer, file),
+                    File.ReadAllBytes(file),
+                    files,
+                    ref manifest
+                );
+            }
+        }
+        else
+        {
+            using ZipArchive archive = new(File.OpenRead(modContainer));
+            foreach (var entry in archive.Entries)
+            {
+                ProcessModFile(
+                    entry.FullName,
+                    entry.ReadBytes(),
+                    files,
+                    ref manifest
+                );
+            }
+        }
+        return files;
     }
 
     /// <summary>
@@ -707,7 +722,9 @@ public static class Loader
     /// Loads a sprite info file of a mod and adds its sprite infos to <see cref="Registry.spriteInfos"/>.
     /// </summary>
     /// <remarks>
-    /// The method changes each sprite name and each sprite origin name to lowercase.
+    /// The method changes each sprite name to lowercase.
+    /// It also changes the origin name of each <see cref="Visual.OriginType.Outer"/> origin to lowercase, because the keys of <see cref="Registry.textures"/> are lowercase.
+    /// It does not change the origin name of an <see cref="Visual.OriginType.Inner"/> origin, because the names of game sprites are case-sensitive, for example <c>weapon_sword_sfinx_Outline</c>.
     /// A sprite info replaces an existing sprite info with the same name.
     /// If an error occurs, the method writes the error to the log.
     /// </remarks>
@@ -727,8 +744,9 @@ public static class Loader
             {
                 foreach (var kvp in deserialized)
                 {
-                    if (kvp.Value.spriteOrigin?.name != null)
-                        kvp.Value.spriteOrigin.name = kvp.Value.spriteOrigin.name.ToLowerInvariant();
+                    Visual.SpriteOrigin? spriteOrigin = kvp.Value.spriteOrigin;
+                    if (spriteOrigin?.name != null && spriteOrigin.originType == Visual.OriginType.Outer)
+                        spriteOrigin.name = spriteOrigin.name.ToLowerInvariant();
                     Registry.spriteInfos[kvp.Key.ToLowerInvariant()] = kvp.Value;
                 }
             }
@@ -1055,11 +1073,7 @@ public static class Loader
     /// Loads the prefab files in <see cref="Registry.filesQueueToBeProcessedAfterGLDMerge"/>.
     /// </summary>
     /// <remarks>
-    /// The method uses the file name to select the load method.
-    /// It calls <see cref="LoadPrefabsFile"/> for <c>prefabs.json</c>, <see cref="LoadUnitPrefabFile"/> for <c>unitPrefab.json</c>,
-    /// <see cref="LoadImprovementPrefabFile"/> for <c>improvementPrefab.json</c> and <see cref="LoadResourcePrefabFile"/> for <c>resourcePrefab.json</c>.
-    /// Each of these names can also have a suffix that starts with an underscore, for example <c>unitPrefab_knight.json</c>.
-    /// The method ignores other files.
+    /// The method loads each file with <see cref="ProcessPrefabFiles"/>.
     /// If an error occurs, the method writes the error to the log and stops.
     /// </remarks>
     internal static void ProcessFilesQueue()
@@ -1068,40 +1082,39 @@ public static class Loader
         {
             foreach ((Mod mod, Mod.File file) in Registry.filesQueueToBeProcessedAfterGLDMerge)
             {
-                Match prefabsMatch = Regex.Match(Path.GetFileName(file.name), @"^prefabs(?:_(.*))?\.json$");
-                if (prefabsMatch.Success)
-                {
-                    LoadPrefabsFile(mod, file);
-                    continue;
-                }
-
-                Match unitPrefabMatch = Regex.Match(Path.GetFileName(file.name), @"^unitPrefab(?:_(.*))?\.json$");
-                if (unitPrefabMatch.Success)
-                {
-                    LoadUnitPrefabFile(mod, file);
-                    continue;
-                }
-
-                Match improvementPrefabMatch = Regex.Match(Path.GetFileName(file.name), @"^improvementPrefab(?:_(.*))?\.json$");
-                if (improvementPrefabMatch.Success)
-                {
-                    LoadImprovementPrefabFile(mod, file);
-                    continue;
-                }
-
-                Match resourcePrefabMatch = Regex.Match(Path.GetFileName(file.name), @"^resourcePrefab(?:_(.*))?\.json$");
-                if (resourcePrefabMatch.Success)
-                {
-                    LoadResourcePrefabFile(mod, file);
-                    continue;
-                }
-
+                ProcessPrefabFiles(mod, file);
             }
         }
         catch (Exception e)
         {
             Plugin.logger.LogError($"Error on processing post gld merge files queue : {e.StackTrace}");
         }
+    }
+
+    /// <summary>
+    /// Loads a file of a mod if it is a prefab file.
+    /// </summary>
+    /// <remarks>
+    /// The method uses the file name to select the load method.
+    /// It calls <see cref="LoadPrefabsFile"/> for <c>prefabs.json</c>, <see cref="LoadUnitPrefabFile"/> for <c>unitPrefab.json</c>,
+    /// <see cref="LoadImprovementPrefabFile"/> for <c>improvementPrefab.json</c> and <see cref="LoadResourcePrefabFile"/> for <c>resourcePrefab.json</c>.
+    /// Each of these names can also have a suffix that starts with an underscore, for example <c>unitPrefab_knight.json</c>.
+    /// The method ignores other files.
+    /// </remarks>
+    /// <param name="mod">The mod that contains the file.</param>
+    /// <param name="file">The file to load.</param>
+    /// <returns>True if the file is a prefab file, false otherwise.</returns>
+    internal static void ProcessPrefabFiles(Mod mod, Mod.File file)
+    {
+        string fileName = Path.GetFileName(file.name);
+        if (Regex.IsMatch(fileName, @"^prefabs(?:_(.*))?\.json$"))
+            LoadPrefabsFile(mod, file);
+        else if (Regex.IsMatch(fileName, @"^unitPrefab(?:_(.*))?\.json$"))
+            LoadUnitPrefabFile(mod, file);
+        else if (Regex.IsMatch(fileName, @"^improvementPrefab(?:_(.*))?\.json$"))
+            LoadImprovementPrefabFile(mod, file);
+        else if (Regex.IsMatch(fileName, @"^resourcePrefab(?:_(.*))?\.json$"))
+            LoadResourcePrefabFile(mod, file);
     }
 
     /// <summary>

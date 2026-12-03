@@ -29,7 +29,7 @@ Field names are case-sensitive.
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
-| `name` | string | — | The name of the source image. For `Outer`, write it in lowercase. |
+| `name` | string | — | The name of the source image. For `Outer`, the case does not matter. For `Inner`, write the game sprite name with the exact case, as in the [sprite dump](debugging.md#dumping-game-data). Vanilla outlines end with `_Outline`. If you write `_outline` and no game sprite has that exact name, PolyMod also tries `_Outline`, so `weapon_sword_sfinx_outline` finds `weapon_sword_sfinx_Outline`. |
 | `originType` | `"Outer"` or `"Inner"` | `"Outer"` | `Outer`: the source is a texture of a mod, by its [texture name](textures.md#texture-names). `Inner`: the source is a sprite of the game, by its sprite name. |
 
 PolyMod makes `Outer` sprites when the game data loads, and `Inner` sprites when the start screen opens, because the game sprites are not loaded before that.

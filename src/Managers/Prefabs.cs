@@ -77,6 +77,20 @@ public static class Prefabs
     /// </summary>
     internal static List<ResourceData.Type> resourcePrefabsInfosToCreate = new();
 
+    /// <summary>
+    /// The prefab objects that <see cref="CreatePrefabs"/> made. <see cref="RecreatePrefabs"/> destroys them.
+    /// </summary>
+    private static readonly List<GameObject> customPrefabObjects = new();
+    /// <summary>
+    /// The unit lookups and the improvement and resource prefabs as they were before <see cref="CreatePrefabs"/> first changed them.
+    /// <see cref="RecreatePrefabs"/> puts them back before it makes the custom prefabs again.
+    /// They are null until <see cref="CreatePrefabs"/> runs for the first time.
+    /// </summary>
+    private static Dictionary<SkinnedKey, Unit>? vanillaUnits;
+    private static Dictionary<SkinnedKey, Unit>? vanillaUIOverrides;
+    private static Dictionary<ImprovementData.Type, Building>? vanillaImprovements;
+    private static Dictionary<ResourceData.Type, Resource>? vanillaResources;
+
     private static List<WeaponPrefabInfo> weaponInfos = new();
     private static Dictionary<UnitData.WeaponEnum, bool> weaponProjectilesCache = new();
     private static Dictionary<UnitData.WeaponEnum, float> weaponAnimTimeCache = new()
@@ -394,9 +408,22 @@ public static class Prefabs
     /// It also adds a default description to <see cref="resourceInfos"/> for each item in <see cref="resourcePrefabsInfosToCreate"/>.
     /// Each default description has one visual part, and its sprite name is the <c>EnumCache</c> name of the type.
     /// Last, it makes one prefab for each item in <see cref="unitInfos"/>, <see cref="improvementInfos"/>, and <see cref="resourceInfos"/>.
+    /// The first time, before it changes anything, the method keeps a copy of the unit lookups and of the improvement and resource prefabs for <see cref="RecreatePrefabs"/>.
     /// </remarks>
     internal static void CreatePrefabs()
     {
+        if (vanillaUnits == null)
+        {
+            vanillaUnits = new(unitsNew);
+            vanillaUIOverrides = new(unitUIOverridesNew);
+            vanillaImprovements = new();
+            foreach (var entry in PrefabManager.improvements)
+                vanillaImprovements[entry.Key] = entry.Value;
+            vanillaResources = new();
+            foreach (var entry in PrefabManager.resources)
+                vanillaResources[entry.Key] = entry.Value;
+        }
+
         // get materials
         Material[] allLoadedMaterials = Resources.FindObjectsOfTypeAll<Material>();
         foreach (Material loadedMaterial in allLoadedMaterials)
@@ -465,6 +492,44 @@ public static class Prefabs
         }
     }
 
+    /// <summary>
+    /// Makes all custom prefabs again from the current <see cref="unitInfos"/>, <see cref="improvementInfos"/>, and <see cref="resourceInfos"/>.
+    /// </summary>
+    /// <remarks>
+    /// The method destroys the prefab objects that <see cref="CreatePrefabs"/> made before.
+    /// Then it puts back the unit lookups and the improvement and resource prefabs that the game had before the first <see cref="CreatePrefabs"/>.
+    /// This also removes the fallback prefabs that <see cref="ResolveUnitPrefab"/> added.
+    /// Then it calls <see cref="CreatePrefabs"/>.
+    /// Clear and fill the description lists before you call this method, because <see cref="CreatePrefabs"/> adds the default descriptions to them again.
+    /// Objects that the game made from the old prefabs, for example units on the map, do not change.
+    /// If <see cref="CreatePrefabs"/> has not run yet, the method only calls it.
+    /// </remarks>
+    internal static void RecreatePrefabs()
+    {
+        foreach (GameObject prefabObject in customPrefabObjects)
+        {
+            if (prefabObject != null)
+                GameObject.Destroy(prefabObject);
+        }
+        customPrefabObjects.Clear();
+
+        if (vanillaUnits != null)
+        {
+            unitsNew = new(vanillaUnits);
+            unitUIOverridesNew = new(vanillaUIOverrides!);
+
+            PrefabManager.improvements.Clear();
+            foreach (var (type, building) in vanillaImprovements!)
+                PrefabManager.improvements[type] = building;
+
+            PrefabManager.resources.Clear();
+            foreach (var (type, resource) in vanillaResources!)
+                PrefabManager.resources[type] = resource;
+        }
+
+        CreatePrefabs();
+    }
+
     #region Units
     /// <summary>
     /// Makes a unit prefab from a <see cref="UnitPrefabInfo"/> and adds it to a unit lookup.
@@ -521,6 +586,7 @@ public static class Prefabs
         svr.visualParts = visualParts.ToArray();
 
         GameObject.DontDestroyOnLoad(unitInstance.gameObject);
+        customPrefabObjects.Add(unitInstance.gameObject);
 
         if (unitPrefabInfo.uiOverride)
         {
@@ -660,6 +726,7 @@ public static class Prefabs
         svr.visualParts = visualParts.ToArray();
 
         GameObject.DontDestroyOnLoad(buildingInstance.gameObject);
+        customPrefabObjects.Add(buildingInstance.gameObject);
 
         PrefabManager.improvements[(Polytopia.Data.ImprovementData.Type)improvementPrefabInfo.improvementType] = buildingInstance;
     }
@@ -825,6 +892,7 @@ public static class Prefabs
         svr.visualParts = visualParts.ToArray();
 
         GameObject.DontDestroyOnLoad(resourceInstance.gameObject);
+        customPrefabObjects.Add(resourceInstance.gameObject);
 
         PrefabManager.resources[(Polytopia.Data.ResourceData.Type)resourcePrefabInfo.resourceType] = resourceInstance;
     }

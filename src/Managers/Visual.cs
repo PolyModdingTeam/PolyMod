@@ -104,7 +104,7 @@ public static class Visual
         /// <summary>
         /// The name of the source image.
         /// For <see cref="OriginType.Outer"/>, it is the name of a mod texture.
-        /// For <see cref="OriginType.Inner"/>, it is the name of a game sprite.
+        /// For <see cref="OriginType.Inner"/>, it is the name of a game sprite, with the exact case, because game sprite names are case-sensitive.
         /// </summary>
         [JsonInclude]
         public string? name;
@@ -1626,8 +1626,9 @@ public static class Visual
 
     /// <summary>
     /// Makes and registers the sprites in <see cref="pendingInnerOriginSpriteInfos"/>, and then clears that list.
-    /// For each entry, the method finds the game sprite with the origin name.
-    /// If the game sprite does not exist, it writes a warning to the log and skips the entry.
+    /// For each entry, the method finds the game sprite with the origin name. Game sprite names are case-sensitive.
+    /// If the name ends with <c>_outline</c> in a different case and no game sprite has the name, the method also tries the name with the game suffix <c>_Outline</c>.
+    /// If the game sprite does not exist, or the entry has no origin name, it writes a warning to the log and skips the entry.
     /// If the entry has a pivot, pixels per unit or an outline, the method makes a new sprite with these settings.
     /// A setting that the entry does not have comes from the game sprite.
     /// Without these settings, the method registers the game sprite with no changes.
@@ -1642,9 +1643,27 @@ public static class Visual
             string spriteName = spriteInfoPair.Key;
             SpriteInfo spriteInfo = spriteInfoPair.Value;
 
+            string? originName = spriteInfo.spriteOrigin!.name;
+            if (originName == null)
+            {
+                Plugin.logger.LogWarning($"Inner origin of '{spriteName}' has no name");
+                continue;
+            }
+
             Sprite originalSprite = spriteAtlasManager
-                .DoSpriteLookup(spriteInfo.spriteOrigin!.name, TribeType.None, SkinType.Default)
+                .DoSpriteLookup(originName, TribeType.None, SkinType.Default)
                 .sprite;
+
+            const string GAME_OUTLINE_SUFFIX = "_Outline";
+            if (originalSprite == null
+                && originName.EndsWith(GAME_OUTLINE_SUFFIX, StringComparison.OrdinalIgnoreCase)
+                && !originName.EndsWith(GAME_OUTLINE_SUFFIX, StringComparison.Ordinal))
+            {
+                originName = originName[..^GAME_OUTLINE_SUFFIX.Length] + GAME_OUTLINE_SUFFIX;
+                originalSprite = spriteAtlasManager
+                    .DoSpriteLookup(originName, TribeType.None, SkinType.Default)
+                    .sprite;
+            }
 
             if (originalSprite == null)
             {
