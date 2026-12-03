@@ -101,6 +101,12 @@ public class Mod
     public List<File> files;
 
     /// <summary>
+    /// The path of the directory, <c>.polymod</c> file or <c>.zip</c> file that the mod was loaded from, or null if the mod does not come from a file.
+    /// <see cref="Managers.HotReload"/> reads the files of the mod from this path again.
+    /// </summary>
+    public string? path;
+
+    /// <summary>
     /// The SHA-256 checksum of the mod, as a hexadecimal string.
     /// PolyMod makes it from the id, the version, and the name and contents of each file.
     /// It stays empty for client-side mods, for the base game entry, and for mods that do not have the status <see cref="Status.Success"/>.

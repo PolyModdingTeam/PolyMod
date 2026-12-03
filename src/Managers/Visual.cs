@@ -104,7 +104,7 @@ public static class Visual
         /// <summary>
         /// The name of the source image.
         /// For <see cref="OriginType.Outer"/>, it is the name of a mod texture.
-        /// For <see cref="OriginType.Inner"/>, it is the name of a game sprite.
+        /// For <see cref="OriginType.Inner"/>, it is the name of a game sprite, with the exact case, because game sprite names are case-sensitive.
         /// </summary>
         [JsonInclude]
         public string? name;

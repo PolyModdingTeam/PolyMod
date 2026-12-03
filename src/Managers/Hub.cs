@@ -207,14 +207,14 @@ internal static class Hub
     /// Postfix patch for <c>GameManager.Update</c>. It opens the hub popup when the user pushes Ctrl+Tab.
     /// The patch does nothing if a popup that the hub opened is still on the screen.
     /// </summary>
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(GameManager), nameof(GameManager.Update))]
-    private static void GameManager_Update()
-    {
-        bool modifierHeld = Input.GetKey(HOTKEY_MODIFIER) || Input.GetKey(HOTKEY_MODIFIER_ALTERNATIVE);
-        if (modifierHeld && Input.GetKeyDown(HOTKEY) && !IsPopupOpen)
-            ShowPolyModHub();
-    }
+    // [HarmonyPostfix]
+    // [HarmonyPatch(typeof(GameManager), nameof(GameManager.Update))]
+    // private static void GameManager_Update()
+    // {
+    //     bool modifierHeld = Input.GetKey(HOTKEY_MODIFIER) || Input.GetKey(HOTKEY_MODIFIER_ALTERNATIVE);
+    //     if (modifierHeld && Input.GetKeyDown(HOTKEY) && !IsPopupOpen)
+    //         ShowPolyModHub();
+    // }
 
     /// <summary>
     /// Shows the hub popup. The popup has a header text, the list of mods, and a footer text.
@@ -342,14 +342,15 @@ internal static class Hub
     }
 
     /// <summary>
-    /// Shows a popup that tells the user that hot reload is not available.
-    /// This method is a stub. It does not reload mods.
+    /// Reloads the visuals of the mods with <see cref="Managers.HotReload.ReloadVisuals"/> and shows a popup with the result.
     /// </summary>
     private static void HotReload()
     {
+        bool reloaded = Managers.HotReload.ReloadVisuals();
+
         BasicPopup popup = PopupManager.GetBasicPopup();
         popup.Header = Localization.Get("polymod.hub.hotreload");
-        popup.Description = Localization.Get("polymod.hotreload.unavailable");
+        popup.Description = Localization.Get(reloaded ? "polymod.hotreload.done" : "polymod.hotreload.notready");
         popup.SetDefaultOkbutton();
         popup.Show();
     }

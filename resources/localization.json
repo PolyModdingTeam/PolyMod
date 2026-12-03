@@ -372,14 +372,24 @@
 		"Portuguese (Brazil)": "DESLIGADO",
 		"German (Germany)": "AUS"
 	},
-	"polymod_hotreload_unavailable": {
-		"English": "Hot reload is not available yet.",
-		"Russian": "Горячая перезагрузка пока недоступна.",
-		"Turkish": "Anında yeniden yükleme henüz kullanılamıyor.",
-		"Spanish (Mexico)": "La recarga en caliente aún no está disponible.",
-		"French (France)": "Le rechargement à chaud n'est pas encore disponible.",
-		"Polish": "Przeładowanie na gorąco nie jest jeszcze dostępne.",
-		"Portuguese (Brazil)": "A recarga a quente ainda não está disponível.",
-		"German (Germany)": "Sofortiges Neuladen ist noch nicht verfügbar."
+	"polymod_hotreload_done": {
+		"English": "The textures, sprites and prefabs of the mods were reloaded.",
+		"Russian": "Текстуры, спрайты и префабы модов перезагружены.",
+		"Turkish": "Modların dokuları, spriteları ve prefabları yeniden yüklendi.",
+		"Spanish (Mexico)": "Se recargaron las texturas, sprites y prefabs de los mods.",
+		"French (France)": "Les textures, sprites et prefabs des mods ont été rechargés.",
+		"Polish": "Tekstury, sprite'y i prefaby modów zostały przeładowane.",
+		"Portuguese (Brazil)": "As texturas, sprites e prefabs dos mods foram recarregados.",
+		"German (Germany)": "Die Texturen, Sprites und Prefabs der Mods wurden neu geladen."
+	},
+	"polymod_hotreload_notready": {
+		"English": "Hot reload is possible only after the game data is loaded.",
+		"Russian": "Горячая перезагрузка возможна только после загрузки игровых данных.",
+		"Turkish": "Anında yeniden yükleme yalnızca oyun verileri yüklendikten sonra yapılabilir.",
+		"Spanish (Mexico)": "La recarga en caliente solo es posible después de cargar los datos del juego.",
+		"French (France)": "Le rechargement à chaud n'est possible qu'après le chargement des données du jeu.",
+		"Polish": "Przeładowanie na gorąco jest możliwe dopiero po wczytaniu danych gry.",
+		"Portuguese (Brazil)": "A recarga a quente só é possível depois que os dados do jogo forem carregados.",
+		"German (Germany)": "Sofortiges Neuladen ist erst möglich, nachdem die Spieldaten geladen wurden."
 	}
 }
