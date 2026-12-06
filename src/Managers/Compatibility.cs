@@ -15,19 +15,6 @@ internal static class Compatibility
     /// </summary>
     internal static string checksum = string.Empty;
 
-    /// <summary>
-    /// The game type and game mode of each game settings file that the game saves.
-    /// The game saves one file for each of these pairs, and each file keeps its own disabled tribes and selected skins.
-    /// </summary>
-    private static readonly (PolytopiaBackendBase.Game.GameType gameType, PolytopiaBackendBase.Game.GameMode gameMode)[] savedSettingsModes =
-    {
-        (PolytopiaBackendBase.Game.GameType.SinglePlayer, PolytopiaBackendBase.Game.GameMode.Perfection),
-        (PolytopiaBackendBase.Game.GameType.SinglePlayer, PolytopiaBackendBase.Game.GameMode.Domination),
-        (PolytopiaBackendBase.Game.GameType.SinglePlayer, PolytopiaBackendBase.Game.GameMode.Custom),
-        (PolytopiaBackendBase.Game.GameType.Multiplayer, PolytopiaBackendBase.Game.GameMode.Custom),
-        (PolytopiaBackendBase.Game.GameType.Matchmaking, PolytopiaBackendBase.Game.GameMode.Custom),
-        (PolytopiaBackendBase.Game.GameType.PassAndPlay, PolytopiaBackendBase.Game.GameMode.Custom),
-    };
     private static bool sawSignatureWarning;
     private const string downloadLink = "https://polymod.dev/download/";
 
@@ -217,8 +204,9 @@ internal static class Compatibility
     /// If the launch is not valid and the platform is not Android, it shows a popup with the exit and download buttons, and stops.
     /// </para>
     /// <para>
-    /// It writes the global checksum to the checksum file. If the checksum changed since the last start and debug mode is off,
-    /// it resets the tribe and skin selections with <see cref="RestorePreliminaryGameSettings"/>.
+    /// If the global checksum is different from the checksum file and debug mode is off, it resets the tribe and skin selections
+    /// with <see cref="RestorePreliminaryGameSettings"/> and writes the new checksum to the file.
+    /// In debug mode it does not reset and does not change the file, so the reset happens at the first start without debug mode.
     /// </para>
     /// <para>
     /// If the game version is newer than the version of the last warning, it saves the game version and shows a version mismatch popup.
@@ -268,14 +256,12 @@ internal static class Compatibility
         }
         catch (FileNotFoundException) { }
 
-        File.WriteAllText(
-            Plugin.CHECKSUM_PATH,
-            checksum
-        );
+        // In debug mode the reset waits, and the checksum file keeps the old checksum,
+        // so the reset still happens at the first start without debug mode.
         if (lastChecksum != checksum && !Plugin.config.debug)
-        {
             RestorePreliminaryGameSettings();
-        }
+        if (!Plugin.config.debug || lastChecksum == checksum)
+            File.WriteAllText(Plugin.CHECKSUM_PATH, checksum);
 
         Version incompatibilityWarningLastVersion = new(PlayerPrefs.GetString(
             Plugin.INCOMPATIBILITY_WARNING_LAST_VERSION_KEY,
@@ -414,23 +400,35 @@ internal static class Compatibility
     /// </summary>
     /// <remarks>
     /// PolyMod calls this method when the global checksum changes, because the ids of modded tribes and skins can then point to different tribes and skins.
-    /// The game keeps one settings file for each game mode and game type, so the method resets each file that exists.
+    /// The game keeps settings files for groups of game types and game modes. The method goes through every pair of <c>GameType</c> and <c>GameMode</c>,
+    /// gets the name of its settings file from the game, and resets each file once.
+    /// It saves a file again only if the loaded settings belong to that file, so it never writes default settings over a file that the game could not read.
     /// If a file cannot be reset, the method writes a warning to the log and continues with the next file.
     /// </remarks>
     internal static void RestorePreliminaryGameSettings()
     {
-        foreach (var (gameType, gameMode) in savedSettingsModes)
+        HashSet<string> resetFiles = new();
+        foreach (var gameType in Enum.GetValues<PolytopiaBackendBase.Game.GameType>())
         {
-            try
+            foreach (var gameMode in Enum.GetValues<PolytopiaBackendBase.Game.GameMode>())
             {
-                if (!GameSettingsExtensions.TryLoadFromDisk(out GameSettings settings, gameType, gameMode))
+                string settingsName = GameSettingsExtensions.GetSettingsNameFromModes(gameType, gameMode);
+                if (!resetFiles.Add(settingsName))
                     continue;
-                ClearTribeSettings(settings);
-                settings.SaveToDisk();
-            }
-            catch (Exception exception)
-            {
-                Plugin.logger.LogWarning($"Could not reset the {gameType} {gameMode} game settings: {exception.Message}");
+
+                try
+                {
+                    if (!GameSettingsExtensions.TryLoadFromDisk(out GameSettings settings, gameType, gameMode))
+                        continue;
+                    if (GameSettingsExtensions.GetSettingsNameFromModes(settings.GameType, settings.BaseGameMode) != settingsName)
+                        continue;
+                    ClearTribeSettings(settings);
+                    settings.SaveToDisk();
+                }
+                catch (Exception exception)
+                {
+                    Plugin.logger.LogWarning($"Could not reset the {settingsName} game settings: {exception.Message}");
+                }
             }
         }
 

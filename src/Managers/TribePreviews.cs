@@ -1,4 +1,5 @@
 using HarmonyLib;
+using Newtonsoft.Json.Linq;
 using Polytopia.Data;
 using UnityEngine;
 using Il2CppSystem.Linq;
@@ -175,20 +176,20 @@ public static class TribePreviews
     /// </summary>
     /// <param name="mod">The mod that contains the patch. The method uses it only in the error message.</param>
     /// <param name="patch">The GLD patch.</param>
-    internal static void LoadPreviewsFromPatch(Mod mod, Newtonsoft.Json.Linq.JObject patch)
+    internal static void LoadPreviewsFromPatch(Mod mod, JObject patch)
     {
-        Newtonsoft.Json.Linq.JToken? tribeDataToken = patch["tribeData"];
-        if (tribeDataToken == null || tribeDataToken.Type != Newtonsoft.Json.Linq.JTokenType.Object)
+        JToken? tribeDataToken = patch["tribeData"];
+        if (tribeDataToken == null || tribeDataToken.Type != JTokenType.Object)
             return;
 
-        foreach (var tribe in tribeDataToken.Cast<Newtonsoft.Json.Linq.JObject>().Properties().ToArray())
+        foreach (var tribe in tribeDataToken.Cast<JObject>().Properties().ToArray())
         {
-            if (tribe == null || tribe.Value == null || tribe.Value.Type != Newtonsoft.Json.Linq.JTokenType.Object)
+            if (tribe == null || tribe.Value == null || tribe.Value.Type != JTokenType.Object)
                 continue;
 
             try
             {
-                ReadPreview(tribe.Name, tribe.Value.Cast<Newtonsoft.Json.Linq.JObject>());
+                ReadPreview(tribe.Name, tribe.Value.Cast<JObject>());
             }
             catch (Exception exception)
             {
@@ -205,10 +206,10 @@ public static class TribePreviews
     /// <param name="tribeName">The name of the tribe, as the key of its entry in <c>tribeData</c>.</param>
     /// <param name="tribe">The tribe entry.</param>
     /// <exception cref="System.Text.Json.JsonException">The preview is not a valid array of preview tiles.</exception>
-    internal static void ReadPreview(string tribeName, Newtonsoft.Json.Linq.JObject tribe)
+    internal static void ReadPreview(string tribeName, JObject tribe)
     {
-        Newtonsoft.Json.Linq.JToken? previewToken = tribe["preview"];
-        if (previewToken == null || previewToken.Type != Newtonsoft.Json.Linq.JTokenType.Array)
+        JToken? previewToken = tribe["preview"];
+        if (previewToken == null || previewToken.Type != JTokenType.Array)
             return;
 
         Registry.tribePreviews[tribeName] = System.Text.Json.JsonSerializer.Deserialize<PreviewTile[]>(previewToken.ToString())!;

@@ -383,11 +383,10 @@ public static class Loader
     /// <param name="handler">The method that loads the file.</param>
     public static void AddFileHandler(FileLoadStage stage, string pattern, Action<FileLoadContext> handler)
     {
-        bool reloadable = false; // Initially that was a param, but i decided that it can be exploited af so nop
         if (!fileHandlers.TryGetValue(stage, out List<FileHandler>? handlers))
             fileHandlers[stage] = handlers = new();
 
-        handlers.Add(new FileHandler(new Regex(pattern), handler, reloadable));
+        handlers.Add(new FileHandler(new Regex(pattern), handler, reloadable: false)); // Initially reloadable was a param, but i decided that it can be exploited af so nop
         Plugin.logger.LogInfo($"Added FileHandler for pattern: {pattern} in stage {stage}.");
     }
 
@@ -1174,7 +1173,9 @@ public static class Loader
     /// <remarks>
     /// For each file, the method matches the file name, without folders, against the pattern of each handler of the stage, in the order of <see cref="fileHandlers"/>.
     /// It runs every handler whose pattern matches. During a hot reload, it runs only the handlers with <see cref="FileHandler.reloadable"/> set.
-    /// If a handler throws an exception, the method writes it to the log and continues with the next handler.
+    /// If a handler throws an exception, the method writes it to the log. At the start of the game, in the <see cref="FileLoadStage.BeforeGameData"/>
+    /// and <see cref="FileLoadStage.GameData"/> stages, it also gives the mod the status <see cref="Mod.Status.Error"/>, because the mod is then only partly loaded.
+    /// In the <see cref="FileLoadStage.AfterGameData"/> stage and during a hot reload, a failed file only changes visuals, so the method continues with the next handler.
     /// The method stops reading the files of the mod when the status of the mod is no longer <see cref="Mod.Status.Success"/>.
     /// A handler that a mod adds while the method runs, for example from a PolyScript, runs for the files that come after it.
     /// </remarks>
@@ -1208,6 +1209,11 @@ public static class Loader
                 catch (Exception exception)
                 {
                     Plugin.logger.LogError($"Error on loading {file.name} from {mod.id} mod: {exception}");
+                    if (!isHotReload && stage != FileLoadStage.AfterGameData)
+                    {
+                        mod.status = Mod.Status.Error;
+                        break;
+                    }
                 }
             }
         }

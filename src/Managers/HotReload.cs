@@ -36,12 +36,18 @@ public static class HotReload
     /// <item><description>It destroys the old textures and sprites that PolyMod made. It does not destroy game sprites.</description></item>
     /// </list>
     /// The method does not change <see cref="Mod.files"/>, so the mod checksums stay the same.
-    /// It does nothing before the game data is loaded.
+    /// It does nothing when debug mode is off, because a hot reload changes files without changing the mod checksums, so it is for testing only.
+    /// It also does nothing before the game data is loaded.
     /// Call it from the main thread. If it is called while the game plays an action, the animations of that action can look wrong.
     /// </remarks>
-    /// <returns>True if the visuals were reloaded, false if the game data is not loaded yet.</returns>
+    /// <returns>True if the visuals were reloaded, false if debug mode is off or the game data is not loaded yet.</returns>
     public static bool ReloadVisuals()
     {
+        if (!Plugin.config.debug)
+        {
+            Plugin.logger.LogWarning("Hot reload is only possible in debug mode");
+            return false;
+        }
         if (!Main.fullyInitialized)
         {
             Plugin.logger.LogWarning("Hot reload is not possible before the game data is loaded");

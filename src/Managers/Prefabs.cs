@@ -741,14 +741,22 @@ public static class Prefabs
             specialFields = GetSpecialBuildingFields(vanillaBuilding);
             if (specialFields != null)
             {
+                string componentName = vanillaBuilding.GetIl2CppType().Name;
                 specialPartIndexes = GetSpecialPartIndexes(vanillaBuilding, specialFields);
-                int neededParts = specialPartIndexes == null ? int.MaxValue : specialPartIndexes.Max() + 1;
-                if (improvementPrefabInfo.visualParts.Count < neededParts)
+                if (specialPartIndexes == null)
                 {
-                    string neededText = specialPartIndexes == null ? "the vanilla number of" : neededParts.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    Plugin.logger.LogWarning($"The {improvementType} prefab needs at least {neededText} visual parts to keep the behaviour of the vanilla {vanillaBuilding.GetIl2CppType().Name}. PolyMod makes it as a simple improvement.");
+                    Plugin.logger.LogWarning($"PolyMod could not match the fields of the vanilla {componentName} component to its visual parts. PolyMod makes the {improvementType} prefab as a simple improvement.");
+                    specialFields = null;
+                }
+                else if (improvementPrefabInfo.visualParts.Count < specialPartIndexes.Max() + 1)
+                {
+                    Plugin.logger.LogWarning($"The {improvementType} prefab needs at least {specialPartIndexes.Max() + 1} visual parts to keep the behaviour of the vanilla {componentName} component, but it has {improvementPrefabInfo.visualParts.Count}. PolyMod makes it as a simple improvement.");
                     specialFields = null;
                     specialPartIndexes = null;
+                }
+                else
+                {
+                    Plugin.logger.LogInfo($"The {improvementType} prefab keeps the behaviour of the vanilla {componentName} component");
                 }
             }
         }

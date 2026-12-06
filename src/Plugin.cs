@@ -210,9 +210,11 @@ public partial class Plugin : BepInEx.Unity.IL2CPP.BasePlugin
     /// </remarks>
     internal static void CaptureLaunchData()
     {
+        ValidLaunch = false;
+
         if (config.skipLaunchData)
         {
-            ValidLaunch = config.skipLaunchData;
+            ValidLaunch = true;
             return;
         }
 

@@ -1625,9 +1625,36 @@ public static class Visual
     }
 
     /// <summary>
+    /// The names of all game sprites, keyed by name with case ignored. <see cref="FindGameSpriteNameIgnoringCase"/> fills it the first time it runs.
+    /// </summary>
+    private static Dictionary<string, string>? gameSpriteNamesIgnoringCase;
+
+    /// <summary>
+    /// Finds the exact name of the game sprite whose name is the same as the given name when case is ignored.
+    /// The method uses the sprite names of all atlases in <c>AtlasData.raw</c>. No two game sprite names differ only in case.
+    /// </summary>
+    /// <param name="name">The name to look for, in any case.</param>
+    /// <returns>The exact name of the game sprite, or null if no game sprite has that name.</returns>
+    private static string? FindGameSpriteNameIgnoringCase(string name)
+    {
+        if (gameSpriteNamesIgnoringCase == null)
+        {
+            gameSpriteNamesIgnoringCase = new(StringComparer.OrdinalIgnoreCase);
+            for (int atlasIndex = 0; atlasIndex < AtlasData.raw.Count; atlasIndex++)
+            {
+                string[] row = AtlasData.raw[atlasIndex];
+                for (int nameIndex = 1; nameIndex < row.Length; nameIndex++)
+                    gameSpriteNamesIgnoringCase.TryAdd(row[nameIndex], row[nameIndex]);
+            }
+        }
+        return gameSpriteNamesIgnoringCase.TryGetValue(name, out string? gameSpriteName) ? gameSpriteName : null;
+    }
+
+    /// <summary>
     /// Makes and registers the sprites in <see cref="pendingInnerOriginSpriteInfos"/>, and then clears that list.
     /// For each entry, the method finds the game sprite with the origin name. Game sprite names are case-sensitive.
-    /// If the name ends with <c>_outline</c> in a different case and no game sprite has the name, the method also tries the name with the game suffix <c>_Outline</c>.
+    /// If no game sprite has the exact name, the method uses the game sprite whose name is the same when case is ignored, from <see cref="FindGameSpriteNameIgnoringCase"/>.
+    /// It writes a warning for that, except when only the case of the <c>_Outline</c> suffix is different, for example <c>head_outline</c> for <c>head_Outline</c>.
     /// If the game sprite does not exist, or the entry has no origin name, it writes a warning to the log and skips the entry.
     /// If the entry has a pivot, pixels per unit or an outline, the method makes a new sprite with these settings.
     /// A setting that the entry does not have comes from the game sprite.
@@ -1654,12 +1681,16 @@ public static class Visual
                 .DoSpriteLookup(originName, TribeType.None, SkinType.Default)
                 .sprite;
 
-            const string GAME_OUTLINE_SUFFIX = "_Outline";
-            if (originalSprite == null
-                && originName.EndsWith(GAME_OUTLINE_SUFFIX, StringComparison.OrdinalIgnoreCase)
-                && !originName.EndsWith(GAME_OUTLINE_SUFFIX, StringComparison.Ordinal))
+            if (originalSprite == null && FindGameSpriteNameIgnoringCase(originName) is string gameSpriteName)
             {
-                originName = originName[..^GAME_OUTLINE_SUFFIX.Length] + GAME_OUTLINE_SUFFIX;
+                const string GAME_OUTLINE_SUFFIX = "_Outline";
+                bool onlyOutlineSuffixDiffers = originName.EndsWith(GAME_OUTLINE_SUFFIX, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(originName[..^GAME_OUTLINE_SUFFIX.Length], gameSpriteName[..^GAME_OUTLINE_SUFFIX.Length], StringComparison.Ordinal)
+                    && gameSpriteName.EndsWith(GAME_OUTLINE_SUFFIX, StringComparison.Ordinal);
+                if (!onlyOutlineSuffixDiffers)
+                    Plugin.logger.LogWarning($"Inner origin '{originName}' of '{spriteName}' matches the game sprite '{gameSpriteName}' only when case is ignored. Use the exact name, because game sprite names are case-sensitive.");
+
+                originName = gameSpriteName;
                 originalSprite = spriteAtlasManager
                     .DoSpriteLookup(originName, TribeType.None, SkinType.Default)
                     .sprite;

@@ -64,14 +64,14 @@ A hot reload reads these files of every loaded mod from disk again:
 - the [textures](textures.md) (`.png` files),
 - the [sprites files](sprites.md) (`sprites.json`, `sprites_*.json`),
 - the [prefab files](prefabs.md) (`prefabs.json`, `unitPrefab.json`, `improvementPrefab.json`, `resourcePrefab.json` and their `_*` variants),
-- the [tribe previews](tribe-previews.md): only the `preview` field of the tribes in the GLD patches,
-- the files of [file handlers](polyscripts.md#loading-your-own-files) that a PolyScript added with `reloadable` set.
+- the [tribe previews](tribe-previews.md): only the `preview` field of the tribes in the GLD patches.
 
 Then PolyMod makes all mod sprites, prefabs and tribe previews again. If a game is open, it renders the map again, so all tiles, units, improvements and resources use the new files. The tribe selection screen also takes new preview images. You can add, change and remove files: a sprite, a prefab or a preview that you remove goes back to the vanilla one.
 
 A hot reload does **not** read:
 
 - the rest of the GLD patches, localization files, audio files, asset bundles and `.dll` files,
+- files that a [PolyScript file handler](polyscripts.md#loading-your-own-files) loads,
 - new mods, or mods that were disabled or had errors at the start.
 
 To test changes to these, restart the game. A new skin or a new unit type comes from a GLD patch, so add it and restart once. After that, you can hot reload its visuals.
@@ -79,7 +79,7 @@ To test changes to these, restart the game. A new skin or a new unit type comes 
 > [!NOTE]
 > Hot reload does not change the checksum of your mod, which PolyMod made at the start. It is for testing only: restart the game before you play with other players.
 
-A [PolyScript](polyscripts.md) can start a hot reload with `PolyMod.Managers.HotReload.ReloadVisuals()`. A PolyScript that makes visuals in its own code can listen to the `PolyMod.Managers.HotReload.OnVisualsReloaded` event to make them again after each hot reload.
+A [PolyScript](polyscripts.md) can start a hot reload with `PolyMod.Managers.HotReload.ReloadVisuals()`. It works only in debug mode, like the button, and returns `false` otherwise. A PolyScript that makes visuals in its own code can listen to the `PolyMod.Managers.HotReload.OnVisualsReloaded` event to make them again after each hot reload.
 
 ## Common problems
 
