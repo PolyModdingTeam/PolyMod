@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 
@@ -109,11 +108,15 @@ public static class HotReload
     }
 
     /// <summary>
-    /// Reads the files of each loaded mod from disk and loads the visual files.
-    /// The sprite info files and the tribe previews of all mods load first, as at the start of the game. Then the textures and the prefab files load.
-    /// For the tribe previews, the method reads only the <c>preview</c> field of the tribes in each GLD patch, with <see cref="TribePreviews.LoadPreviewsFromPatch"/>.
-    /// If PolyMod cannot read a mod, the method writes an error to the log and skips that mod.
+    /// Reads the files of each loaded mod from disk and runs the reloadable file handlers on them.
     /// </summary>
+    /// <remarks>
+    /// The method runs the stages in the same order as at the start of the game, with <see cref="Loader.LoadModFiles(Loader.FileLoadStage, Mod, List{Mod.File}, JObject?, bool)"/>,
+    /// and it runs all handlers of one stage on all mods before the next stage. So the sprite info files load first,
+    /// then the tribe previews from the GLD patches and the textures, and then the prefab files.
+    /// Only handlers with <see cref="Loader.FileHandler.reloadable"/> set run. A GLD patch loads only its tribe previews.
+    /// If PolyMod cannot read a mod, the method writes an error to the log and skips that mod.
+    /// </remarks>
     private static void LoadVisualFiles()
     {
         List<(Mod mod, List<Mod.File> files)> modFiles = new();
@@ -132,39 +135,10 @@ public static class HotReload
             }
         }
 
-        foreach (var (mod, files) in modFiles)
+        foreach (Loader.FileLoadStage stage in Enum.GetValues<Loader.FileLoadStage>())
         {
-            foreach (Mod.File file in files)
-            {
-                string fileName = Path.GetFileName(file.name);
-                if (Regex.IsMatch(fileName, @"^sprites(?:_(.*))?\.json$"))
-                {
-                    Loader.LoadSpriteInfoFile(mod, file);
-                }
-                else if (Regex.IsMatch(fileName, @"^patch(_.*)?\.json$"))
-                {
-                    try
-                    {
-                        string patchText = new StreamReader(new MemoryStream(file.bytes)).ReadToEnd();
-                        TribePreviews.LoadPreviewsFromPatch(mod, JObject.Parse(patchText));
-                    }
-                    catch (Exception exception)
-                    {
-                        Plugin.logger.LogError($"Hot reload could not read the patch {file.name} from {mod.id} mod: {exception.Message}");
-                    }
-                }
-            }
-        }
-
-        foreach (var (mod, files) in modFiles)
-        {
-            foreach (Mod.File file in files)
-            {
-                if (Path.GetExtension(file.name) == ".png")
-                    Loader.LoadTextureFile(mod, file);
-                else
-                    Loader.ProcessPrefabFiles(mod, file);
-            }
+            foreach (var (mod, files) in modFiles)
+                Loader.LoadModFiles(stage, mod, files, null, true);
         }
     }
 

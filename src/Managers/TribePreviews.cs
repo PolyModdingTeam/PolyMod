@@ -186,19 +186,32 @@ public static class TribePreviews
             if (tribe == null || tribe.Value == null || tribe.Value.Type != Newtonsoft.Json.Linq.JTokenType.Object)
                 continue;
 
-            Newtonsoft.Json.Linq.JToken? previewToken = tribe.Value.Cast<Newtonsoft.Json.Linq.JObject>()["preview"];
-            if (previewToken == null || previewToken.Type != Newtonsoft.Json.Linq.JTokenType.Array)
-                continue;
-
             try
             {
-                Registry.tribePreviews[tribe.Name] = System.Text.Json.JsonSerializer.Deserialize<PreviewTile[]>(previewToken.ToString())!;
+                ReadPreview(tribe.Name, tribe.Value.Cast<Newtonsoft.Json.Linq.JObject>());
             }
             catch (Exception exception)
             {
                 Plugin.logger.LogError($"Error on loading the preview of {tribe.Name} from {mod.id} mod: {exception.Message}");
             }
         }
+    }
+
+    /// <summary>
+    /// Reads the <c>preview</c> field of one tribe entry into <see cref="Registry.tribePreviews"/>.
+    /// If the entry has no <c>preview</c> array, the method does nothing.
+    /// Both the GLD loading and the hot reload use this method, so they read previews the same way.
+    /// </summary>
+    /// <param name="tribeName">The name of the tribe, as the key of its entry in <c>tribeData</c>.</param>
+    /// <param name="tribe">The tribe entry.</param>
+    /// <exception cref="System.Text.Json.JsonException">The preview is not a valid array of preview tiles.</exception>
+    internal static void ReadPreview(string tribeName, Newtonsoft.Json.Linq.JObject tribe)
+    {
+        Newtonsoft.Json.Linq.JToken? previewToken = tribe["preview"];
+        if (previewToken == null || previewToken.Type != Newtonsoft.Json.Linq.JTokenType.Array)
+            return;
+
+        Registry.tribePreviews[tribeName] = System.Text.Json.JsonSerializer.Deserialize<PreviewTile[]>(previewToken.ToString())!;
     }
 
     /// <summary>

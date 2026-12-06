@@ -157,11 +157,7 @@ public static class Loader
                         }
                         token["skins"] = newSkins;
                     }
-                    if (token["preview"] != null)
-                    {
-                        TribePreviews.PreviewTile[] preview = JsonSerializer.Deserialize<TribePreviews.PreviewTile[]>(token["preview"].ToString())!;
-                        Registry.tribePreviews[Util.GetJTokenName(token)] = preview;
-                    }
+                    TribePreviews.ReadPreview(Util.GetJTokenName(token), token);
                 }
             })
         },
@@ -289,6 +285,121 @@ public static class Loader
         typeHandlers[type].Add(handler);
 
         Plugin.logger.LogInfo($"Added TypeHandler for type: {typeString}.");
+    }
+
+    /// <summary>
+    /// The stage of the game start in which PolyMod runs a file handler.
+    /// PolyMod runs all handlers of one stage on the files of all mods before the next stage starts.
+    /// </summary>
+    public enum FileLoadStage
+    {
+        /// <summary>
+        /// After PolyMod sorts the mods, before the game reads the GLD. PolyMod loads the assemblies, the sprite info files and the language files in this stage.
+        /// </summary>
+        BeforeGameData,
+        /// <summary>
+        /// When the game reads the GLD. PolyMod merges the GLD patches and loads the localization, the textures and the asset bundles in this stage.
+        /// <see cref="FileLoadContext.gameLogicData"/> is the GLD that the patches merge into.
+        /// </summary>
+        GameData,
+        /// <summary>
+        /// After PolyMod processes the merged GLD, so the ids of new content exist. PolyMod loads the prefab files in this stage.
+        /// </summary>
+        AfterGameData,
+    }
+
+    /// <summary>
+    /// The data that a file handler gets for one file.
+    /// </summary>
+    /// <param name="mod">The mod that contains the file.</param>
+    /// <param name="file">The file.</param>
+    /// <param name="match">The match of the handler pattern on the file name, so a handler can read the groups of its pattern.</param>
+    /// <param name="gameLogicData">The GLD that patches merge into in the <see cref="FileLoadStage.GameData"/> stage. It is null in the other stages and during a hot reload.</param>
+    /// <param name="isHotReload">True if <see cref="HotReload"/> runs the handler, false at the start of the game.</param>
+    public record FileLoadContext(Mod mod, Mod.File file, Match match, JObject? gameLogicData, bool isHotReload);
+
+    /// <summary>
+    /// A handler that loads the mod files whose names match a pattern.
+    /// </summary>
+    /// <param name="pattern">The pattern that the file name must match. PolyMod matches only the file name, without folders.</param>
+    /// <param name="handle">The method that loads the file.</param>
+    /// <param name="reloadable">If true, <see cref="HotReload"/> also runs the handler. Use it only for files that only change visuals.</param>
+    public record FileHandler(Regex pattern, Action<FileLoadContext> handle, bool reloadable = false);
+
+    /// <summary>
+    /// The file handlers, keyed by the load stage in which they run. PolyMod runs the handlers of one stage in the order of the list.
+    /// </summary>
+    /// <remarks>
+    /// The handlers of PolyMod:
+    /// <list type="bullet">
+    /// <item><description><see cref="FileLoadStage.BeforeGameData"/>: <c>*.dll</c> with <see cref="LoadAssemblyFile"/>, <c>sprites.json</c> and <c>sprites_*.json</c> with <see cref="LoadSpriteInfoFile"/>, and <c>language.json</c> and <c>language_*.json</c> with <see cref="LoadLanguageFile"/>.</description></item>
+    /// <item><description><see cref="FileLoadStage.GameData"/>: <c>localization.json</c> and <c>localization_*.json</c> with <see cref="LoadLocalizationFile"/>, <c>patch.json</c> and <c>patch_*.json</c> with <see cref="LoadGameLogicDataPatch"/>, <c>*.png</c> with <see cref="LoadTextureFile"/> and <c>*.bundle</c> with <see cref="LoadAssetBundle"/>.
+    /// During a hot reload, a patch loads only its tribe previews, with <see cref="TribePreviews.LoadPreviewsFromPatch"/>.</description></item>
+    /// <item><description><see cref="FileLoadStage.AfterGameData"/>: <c>prefabs.json</c>, <c>unitPrefab.json</c>, <c>improvementPrefab.json</c> and <c>resourcePrefab.json</c>, and their <c>_*</c> variants, with <see cref="LoadPrefabsFile"/>, <see cref="LoadUnitPrefabFile"/>, <see cref="LoadImprovementPrefabFile"/> and <see cref="LoadResourcePrefabFile"/>.</description></item>
+    /// </list>
+    /// The sprite info, patch, texture and prefab handlers are reloadable.
+    /// </remarks>
+    internal static readonly Dictionary<FileLoadStage, List<FileHandler>> fileHandlers = new()
+    {
+        [FileLoadStage.BeforeGameData] = new List<FileHandler>()
+        {
+            new(new Regex(@"\.dll$"), context => LoadAssemblyFile(context.mod, context.file)),
+            new(new Regex(@"^sprites(?:_(.*))?\.json$"), context => LoadSpriteInfoFile(context.mod, context.file), reloadable: true),
+            new(new Regex(@"^language(?:_(.*))?\.json$"), context => LoadLanguageFile(context.mod, context.file, context.match.Groups[1].Value)),
+        },
+        [FileLoadStage.GameData] = new List<FileHandler>()
+        {
+            new(new Regex(@"^localization(_.*)?\.json$"), context => LoadLocalizationFile(context.mod, context.file)),
+            new(new Regex(@"^patch(_.*)?\.json$"), context =>
+            {
+                JObject patch = JObject.Parse(ReadFileText(context.file));
+                if (context.isHotReload)
+                    TribePreviews.LoadPreviewsFromPatch(context.mod, patch);
+                else
+                    LoadGameLogicDataPatch(context.mod, context.gameLogicData!, patch);
+            }, reloadable: true),
+            new(new Regex(@"\.png$"), context => LoadTextureFile(context.mod, context.file), reloadable: true),
+            new(new Regex(@"\.bundle$"), context => LoadAssetBundle(context.mod, context.file)),
+        },
+        [FileLoadStage.AfterGameData] = new List<FileHandler>()
+        {
+            new(new Regex(@"^prefabs(?:_(.*))?\.json$"), context => LoadPrefabsFile(context.mod, context.file), reloadable: true),
+            new(new Regex(@"^unitPrefab(?:_(.*))?\.json$"), context => LoadUnitPrefabFile(context.mod, context.file), reloadable: true),
+            new(new Regex(@"^improvementPrefab(?:_(.*))?\.json$"), context => LoadImprovementPrefabFile(context.mod, context.file), reloadable: true),
+            new(new Regex(@"^resourcePrefab(?:_(.*))?\.json$"), context => LoadResourcePrefabFile(context.mod, context.file), reloadable: true),
+        },
+    };
+
+    /// <summary>
+    /// Adds a file handler. PolyMod runs it on each mod file whose name matches the pattern, in the given load stage.
+    /// </summary>
+    /// <remarks>
+    /// The handler runs after the handlers of PolyMod and the handlers that were added before it.
+    /// A handler for <see cref="FileLoadStage.GameData"/> or <see cref="FileLoadStage.AfterGameData"/> that a PolyScript adds in its <c>Load</c> method gets the files of all mods.
+    /// A handler for <see cref="FileLoadStage.BeforeGameData"/> gets only the files that PolyMod reads after the handler was added.
+    /// </remarks>
+    /// <param name="stage">The load stage in which the handler runs.</param>
+    /// <param name="pattern">The regular expression that the file name must match, for example <c>^mydata(_.*)?\.json$</c>. PolyMod matches only the file name, without folders.</param>
+    /// <param name="handler">The method that loads the file.</param>
+    public static void AddFileHandler(FileLoadStage stage, string pattern, Action<FileLoadContext> handler)
+    {
+        bool reloadable = false; // Initially that was a param, but i decided that it can be exploited af so nop
+        if (!fileHandlers.TryGetValue(stage, out List<FileHandler>? handlers))
+            fileHandlers[stage] = handlers = new();
+
+        handlers.Add(new FileHandler(new Regex(pattern), handler, reloadable));
+        Plugin.logger.LogInfo($"Added FileHandler for pattern: {pattern} in stage {stage}.");
+    }
+
+    /// <summary>
+    /// Reads the contents of a mod file as text.
+    /// </summary>
+    /// <param name="file">The file to read.</param>
+    /// <returns>The text of the file.</returns>
+    internal static string ReadFileText(Mod.File file)
+    {
+        using StreamReader reader = new(new MemoryStream(file.bytes));
+        return reader.ReadToEnd();
     }
 
     /// <summary>
@@ -433,9 +544,8 @@ public static class Loader
     /// <remarks>
     /// The method uses <see cref="Registry.mods"/>.
     /// First, it sorts the mods with <see cref="SortMods"/>. If there is a dependency cycle, the method stops.
-    /// For each mod with the status <see cref="Mod.Status.Success"/>, it loads the <c>.dll</c> files, the sprite info files and the language files.
-    /// A sprite info file has the name <c>sprites.json</c> or <c>sprites_*.json</c>.
-    /// A language file has the name <c>language.json</c> or <c>language_*.json</c>.
+    /// Then it runs the file handlers of the <see cref="FileLoadStage.BeforeGameData"/> stage on the files of each mod with the status <see cref="Mod.Status.Success"/>.
+    /// These load the <c>.dll</c> files, the sprite info files and the language files.
     /// At the end, it calls <c>Compatibility.ComputeChecksums</c>.
     /// </remarks>
     /// <param name="dependencyCycle">Set to true if the mods have a dependency cycle, false otherwise.</param>
@@ -444,32 +554,7 @@ public static class Loader
         dependencyCycle = !SortMods(Registry.mods);
         if (dependencyCycle) return;
 
-        foreach (var (id, mod) in Registry.mods)
-        {
-            if (mod.status != Mod.Status.Success) continue;
-            foreach (var file in mod.files)
-            {
-                if (Path.GetExtension(file.name) == ".dll")
-                {
-                    LoadAssemblyFile(mod, file);
-                }
-                Match spritesMatch = Regex.Match(Path.GetFileName(file.name), @"^sprites(?:_(.*))?\.json$");
-                if (spritesMatch.Success)
-                {
-                    LoadSpriteInfoFile(mod, file);
-                }
-                Match languageMatch = Regex.Match(Path.GetFileName(file.name), @"^language(?:_(.*))?\.json$");
-                if (languageMatch.Success)
-                {
-                    string languageName = languageMatch.Groups[1].Value;
-                    LoadLanguageFile(
-                        mod,
-                        file,
-                        languageName
-                    );
-                }
-            }
-        }
+        LoadModFiles(FileLoadStage.BeforeGameData);
         Compatibility.ComputeChecksums(Registry.mods);
     }
 
@@ -1070,51 +1155,62 @@ public static class Loader
     }
 
     /// <summary>
-    /// Loads the prefab files in <see cref="Registry.filesQueueToBeProcessedAfterGLDMerge"/>.
+    /// Runs the file handlers of one load stage on the files of each mod with the status <see cref="Mod.Status.Success"/>, in the load order of the mods.
     /// </summary>
-    /// <remarks>
-    /// The method loads each file with <see cref="ProcessPrefabFiles"/>.
-    /// If an error occurs, the method writes the error to the log and stops.
-    /// </remarks>
-    internal static void ProcessFilesQueue()
+    /// <param name="stage">The load stage.</param>
+    /// <param name="gameLogicData">The GLD that patches merge into, or null outside the <see cref="FileLoadStage.GameData"/> stage.</param>
+    internal static void LoadModFiles(FileLoadStage stage, JObject? gameLogicData = null)
     {
-        try
+        foreach (Mod mod in Registry.mods.Values)
         {
-            foreach ((Mod mod, Mod.File file) in Registry.filesQueueToBeProcessedAfterGLDMerge)
-            {
-                ProcessPrefabFiles(mod, file);
-            }
-        }
-        catch (Exception e)
-        {
-            Plugin.logger.LogError($"Error on processing post gld merge files queue : {e.StackTrace}");
+            if (mod.status != Mod.Status.Success) continue;
+            LoadModFiles(stage, mod, mod.files, gameLogicData, false);
         }
     }
 
     /// <summary>
-    /// Loads a file of a mod if it is a prefab file.
+    /// Runs the file handlers of one load stage on files of one mod.
     /// </summary>
     /// <remarks>
-    /// The method uses the file name to select the load method.
-    /// It calls <see cref="LoadPrefabsFile"/> for <c>prefabs.json</c>, <see cref="LoadUnitPrefabFile"/> for <c>unitPrefab.json</c>,
-    /// <see cref="LoadImprovementPrefabFile"/> for <c>improvementPrefab.json</c> and <see cref="LoadResourcePrefabFile"/> for <c>resourcePrefab.json</c>.
-    /// Each of these names can also have a suffix that starts with an underscore, for example <c>unitPrefab_knight.json</c>.
-    /// The method ignores other files.
+    /// For each file, the method matches the file name, without folders, against the pattern of each handler of the stage, in the order of <see cref="fileHandlers"/>.
+    /// It runs every handler whose pattern matches. During a hot reload, it runs only the handlers with <see cref="FileHandler.reloadable"/> set.
+    /// If a handler throws an exception, the method writes it to the log and continues with the next handler.
+    /// The method stops reading the files of the mod when the status of the mod is no longer <see cref="Mod.Status.Success"/>.
+    /// A handler that a mod adds while the method runs, for example from a PolyScript, runs for the files that come after it.
     /// </remarks>
-    /// <param name="mod">The mod that contains the file.</param>
-    /// <param name="file">The file to load.</param>
-    /// <returns>True if the file is a prefab file, false otherwise.</returns>
-    internal static void ProcessPrefabFiles(Mod mod, Mod.File file)
+    /// <param name="stage">The load stage.</param>
+    /// <param name="mod">The mod that contains the files.</param>
+    /// <param name="files">The files to load.</param>
+    /// <param name="gameLogicData">The GLD that patches merge into, or null.</param>
+    /// <param name="isHotReload">True when <see cref="HotReload"/> calls the method.</param>
+    internal static void LoadModFiles(FileLoadStage stage, Mod mod, List<Mod.File> files, JObject? gameLogicData, bool isHotReload)
     {
-        string fileName = Path.GetFileName(file.name);
-        if (Regex.IsMatch(fileName, @"^prefabs(?:_(.*))?\.json$"))
-            LoadPrefabsFile(mod, file);
-        else if (Regex.IsMatch(fileName, @"^unitPrefab(?:_(.*))?\.json$"))
-            LoadUnitPrefabFile(mod, file);
-        else if (Regex.IsMatch(fileName, @"^improvementPrefab(?:_(.*))?\.json$"))
-            LoadImprovementPrefabFile(mod, file);
-        else if (Regex.IsMatch(fileName, @"^resourcePrefab(?:_(.*))?\.json$"))
-            LoadResourcePrefabFile(mod, file);
+        if (!fileHandlers.TryGetValue(stage, out List<FileHandler>? handlers))
+            return;
+
+        foreach (Mod.File file in files)
+        {
+            if (mod.status != Mod.Status.Success) break;
+
+            string fileName = Path.GetFileName(file.name);
+            for (int handlerIndex = 0; handlerIndex < handlers.Count; handlerIndex++)
+            {
+                FileHandler handler = handlers[handlerIndex];
+                if (isHotReload && !handler.reloadable) continue;
+
+                Match match = handler.pattern.Match(fileName);
+                if (!match.Success) continue;
+
+                try
+                {
+                    handler.handle(new FileLoadContext(mod, file, match, gameLogicData, isHotReload));
+                }
+                catch (Exception exception)
+                {
+                    Plugin.logger.LogError($"Error on loading {file.name} from {mod.id} mod: {exception}");
+                }
+            }
+        }
     }
 
     /// <summary>

@@ -4,7 +4,6 @@ using Newtonsoft.Json.Linq;
 using Polytopia.Data;
 using System.Diagnostics;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using UnityEngine;
 using PolytopiaBackendBase.Common;
 
@@ -461,19 +460,12 @@ public static class Main
     /// </summary>
     /// <remarks>
     /// First, the method loads the PolyMod localization. If <see cref="dependencyCycle"/> is true, it stops there.
-    /// Then it reads the files of each mod and uses the file name or the file extension to select the action:
-    /// <list type="bullet">
-    /// <item><description><c>localization.json</c> and <c>localization_*.json</c>: calls <see cref="Loader.LoadLocalizationFile"/>.</description></item>
-    /// <item><description><c>patch.json</c> and <c>patch_*.json</c>: reads the file as JSON and merges it into <paramref name="json"/> with <see cref="Loader.LoadGameLogicDataPatch"/>.</description></item>
-    /// <item><description><c>prefabs</c>, <c>unitPrefab</c>, <c>improvementPrefab</c>, and <c>resourcePrefab</c> JSON files: adds the file to <see cref="Registry.filesQueueToBeProcessedAfterGLDMerge"/>.</description></item>
-    /// <item><description>Files with the extension <c>.png</c>: calls <see cref="Loader.LoadTextureFile"/>.</description></item>
-    /// <item><description>Files with the extension <c>.bundle</c>: calls <see cref="Loader.LoadAssetBundle"/>.</description></item>
-    /// </list>
-    /// The method stops reading the files of a mod when the status of the mod is not <c>Success</c>.
-    /// It does not load <c>.wav</c> files.
+    /// Then it runs the file handlers of the <see cref="Loader.FileLoadStage.GameData"/> stage on the files of each mod.
+    /// These load the localization files, merge the GLD patches into <paramref name="json"/>, and load the textures and the asset bundles.
     /// <para>
     /// After all mods, the method fills <c>TechItem.techTierFirebaseId</c> with IDs for the tiers from 0 to <see cref="MAX_TECH_TIER"/>.
-    /// Then it calls <see cref="Loader.ProcessGameLogicData"/>, <see cref="Loader.ProcessFilesQueue"/>, <see cref="Visual.CreateSprites"/>, and <see cref="Prefabs.CreatePrefabs"/>.
+    /// Then it calls <see cref="Loader.ProcessGameLogicData"/>, runs the file handlers of the <see cref="Loader.FileLoadStage.AfterGameData"/> stage, which load the prefab files,
+    /// and calls <see cref="Visual.CreateSprites"/> and <see cref="Prefabs.CreatePrefabs"/>.
     /// Last, it writes the load time to the log.
     /// </para>
     /// </remarks>
@@ -489,86 +481,14 @@ public static class Main
         );
         if (dependencyCycle) return;
 
-        foreach (var (id, mod) in Registry.mods)
-        {
-            if (mod.status != Mod.Status.Success) continue;
-            foreach (var file in mod.files)
-            {
-                if (mod.status != Mod.Status.Success) break;
-                Match localizationMatch = Regex.Match(Path.GetFileName(file.name), @"^localization(_.*)?\.json$");
-                if (localizationMatch.Success)
-                {
-                    Loader.LoadLocalizationFile(mod, file);
-                    continue;
-                }
-                Match patchMatch = Regex.Match(Path.GetFileName(file.name), @"^patch(_.*)?\.json$");
-                if (patchMatch.Success)
-                {
-                    var patchText = new StreamReader(new MemoryStream(file.bytes)).ReadToEnd();
-                    // var template = new Api.GldConfigTemplate(patchText, mod.id);
-                    // var text = template.Render();
-                    // if (text is null)
-                    // {
-                    //     mod.status = Mod.Status.Error;
-                    //     continue;
-                    // }
-                    Loader.LoadGameLogicDataPatch(
-                        mod,
-                        json,
-                        JObject.Parse(patchText)
-                    );
-                    continue;
-                }
-
-                Match prefabsMatch = Regex.Match(Path.GetFileName(file.name), @"^prefabs(?:_(.*))?\.json$");
-                if (prefabsMatch.Success)
-                {
-                    Registry.filesQueueToBeProcessedAfterGLDMerge.Add((mod, file));
-                    continue;
-                }
-
-                Match unitPrefabMatch = Regex.Match(Path.GetFileName(file.name), @"^unitPrefab(?:_(.*))?\.json$");
-                if (unitPrefabMatch.Success)
-                {
-                    Registry.filesQueueToBeProcessedAfterGLDMerge.Add((mod, file));
-                    continue;
-                }
-
-                Match improvementPrefabMatch = Regex.Match(Path.GetFileName(file.name), @"^improvementPrefab(?:_(.*))?\.json$");
-                if (improvementPrefabMatch.Success)
-                {
-                    Registry.filesQueueToBeProcessedAfterGLDMerge.Add((mod, file));
-                    continue;
-                }
-
-                Match resourcePrefabMatch = Regex.Match(Path.GetFileName(file.name), @"^resourcePrefab(?:_(.*))?\.json$");
-                if (resourcePrefabMatch.Success)
-                {
-                    Registry.filesQueueToBeProcessedAfterGLDMerge.Add((mod, file));
-                    continue;
-                }
-
-                switch (Path.GetExtension(file.name))
-                {
-                    case ".png":
-                        Loader.LoadTextureFile(mod, file);
-                        break;
-                    // case ".wav":
-                    //     Loader.LoadAudioFile(mod, file);
-                    //     break;
-                    case ".bundle":
-                        Loader.LoadAssetBundle(mod, file);
-                        break;
-                }
-            }
-        }
+        Loader.LoadModFiles(Loader.FileLoadStage.GameData, json);
         TechItem.techTierFirebaseId.Clear();
         for (int i = 0; i <= MAX_TECH_TIER; i++)
         {
             TechItem.techTierFirebaseId.Add($"tech_research_{i}");
         }
         Loader.ProcessGameLogicData(gameLogicData, json);
-        Loader.ProcessFilesQueue();
+        Loader.LoadModFiles(Loader.FileLoadStage.AfterGameData);
         Visual.CreateSprites();
         Prefabs.CreatePrefabs();
         stopwatch.Stop();
