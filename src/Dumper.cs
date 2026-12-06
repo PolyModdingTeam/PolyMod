@@ -142,6 +142,7 @@ internal static class Dumper
     /// For each atlas, it makes a folder with the atlas name.
     /// It writes each sprite of the atlas as a PNG file in that folder.
     /// It also writes the sprite information of the atlas to <c>sprites_{atlas}.json</c>.
+    /// The file names and the keys in the JSON are the sprite names in lowercase, as PolyMod writes and reads all sprite names.
     /// If an error occurs, the method writes it to the log.
     /// </remarks>
     internal static void DumpSprites()
@@ -167,9 +168,10 @@ internal static class Dumper
                     Sprite sprite = spriteAtlasManager.GetSprite(spriteName, atlasName);
                     if (sprite == null) continue;
 
+                    string dumpName = spriteName.ToLowerInvariant();
                     (byte[] bytes, Visual.SpriteInfo spriteInfo) = Visual.SpriteToPng(sprite);
-                    File.WriteAllBytes(Path.Combine(directory, $"{spriteName}.png"), bytes);
-                    atlasSpriteInfo[spriteName] = spriteInfo;
+                    File.WriteAllBytes(Path.Combine(directory, $"{dumpName}.png"), bytes);
+                    atlasSpriteInfo[dumpName] = spriteInfo;
                 }
                 File.WriteAllText(
                     Path.Combine(directory, $"sprites_{atlasName}.json"),
@@ -325,7 +327,7 @@ internal static class Dumper
     /// Gets the value for <see cref="UnitPrefabInfo.headPositionMarker"/> of a unit prefab.
     /// </summary>
     /// <remarks>
-    /// The method finds the visual part whose object is the head position marker of the unit, and gives the default sprite name of that part.
+    /// The method finds the visual part whose object is the head position marker of the unit, and gives the default sprite name of that part in lowercase.
     /// If the marker is not a visual part object, the method uses the nearest parent of the marker that is a visual part object.
     /// If the unit has no marker, or no visual part contains the marker, the method gives an empty string.
     /// When PolyMod loads the dump, an empty string makes it use the first visual part.
@@ -344,7 +346,7 @@ internal static class Dumper
             foreach (var visualPart in skinVisualsReference.visualParts)
             {
                 if (visualPart?.visualPart != null && visualPart.visualPart.transform == current)
-                    return visualPart.DefaultSpriteName ?? "";
+                    return visualPart.DefaultSpriteName?.ToLowerInvariant() ?? "";
             }
         }
         return "";

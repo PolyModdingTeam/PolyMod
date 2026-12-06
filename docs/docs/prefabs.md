@@ -14,7 +14,7 @@ A prefab is the game object that the game shows for a unit, an improvement or a 
 | `improvementPrefab.json`, `improvementPrefab_*.json` | One [improvement prefab](#improvement-prefabs). |
 | `resourcePrefab.json`, `resourcePrefab_*.json` | One [resource prefab](#resource-prefabs). |
 
-PolyMod reads prefab files after it merges the GLD patches, so they can use the ids of new content. Field names in prefab files are not case-sensitive.
+PolyMod reads prefab files after it merges the GLD patches, so they can use the ids of new content. Field names in prefab files are not case-sensitive, and neither are sprite names: write `defaultSpriteName` and `headPositionMarker` in lowercase, as the dump does.
 
 > [!TIP]
 > Dump the game data to get every vanilla prefab in this format in `DumpedData/Prefabs/prefabs.json`. Copy the prefab that is closest to what you want and change it. See [Debugging and dumping](debugging.md).

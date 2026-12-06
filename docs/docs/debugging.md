@@ -55,6 +55,8 @@ In debug mode, the hub has a **Dump** button. It writes the data of the running 
 
 The dump contains the *vanilla* GLD, without the patches of your mods. The sprite dump contains only the atlases that are loaded at the time, so dump while a game is open to get the in-game sprites.
 
+The dump writes all sprite names in lowercase, also in `prefabs.json`. PolyMod reads sprite names in any case and finds the game sprite with the same name, so you can copy the dumped names as they are.
+
 ## Hot reloading visuals
 
 Hot reload lets you test changes to the look of your mod without a restart. In debug mode, the hub has a **Hot reload** button. Open the hub with **Ctrl + Tab** while a game is open, so that you see the result on the map at once.

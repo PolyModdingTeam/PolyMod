@@ -476,20 +476,47 @@ public static class Prefabs
             );
         }
 
-        foreach (var unitPrefabInfo in unitInfos)
+        try
         {
-            ProcessUnitPrefabInfo(unitPrefabInfo);
-        }
+            foreach (var unitPrefabInfo in unitInfos)
+            {
+                ProcessUnitPrefabInfo(unitPrefabInfo);
+            }
 
-        foreach (var improvementPrefabInfo in improvementInfos)
-        {
-            ProcessImprovementPrefabInfo(improvementPrefabInfo);
-        }
+            foreach (var improvementPrefabInfo in improvementInfos)
+            {
+                ProcessImprovementPrefabInfo(improvementPrefabInfo);
+            }
 
-        foreach (var resourcePrefabInfo in resourceInfos)
-        {
-            ProcessResourcePrefabInfo(resourcePrefabInfo);
+            foreach (var resourcePrefabInfo in resourceInfos)
+            {
+                ProcessResourcePrefabInfo(resourcePrefabInfo);
+            }
         }
+        finally
+        {
+            gameSpriteNames = null;
+        }
+    }
+
+    /// <summary>
+    /// The names of all game sprites, while <see cref="CreatePrefabs"/> runs. <see cref="ResolveDefaultSpriteName"/> reads them the first time it needs them,
+    /// and <see cref="CreatePrefabs"/> drops them at the end, so PolyMod keeps no permanent copy.
+    /// </summary>
+    private static List<string>? gameSpriteNames;
+
+    /// <summary>
+    /// Gets the default sprite name of a visual part in the case that the game uses, with <see cref="Visual.ResolveGameBaseName"/>.
+    /// Prefab files can write sprite names in any case, and the dump writes them in lowercase, but the game looks up its own sprites by their exact names.
+    /// </summary>
+    /// <param name="defaultSpriteName">The default sprite name from the prefab file, or null.</param>
+    /// <returns>The name in the game case, the name as it is for a mod sprite, or null.</returns>
+    private static string? ResolveDefaultSpriteName(string? defaultSpriteName)
+    {
+        if (defaultSpriteName == null)
+            return null;
+        gameSpriteNames ??= Visual.ReadGameSpriteNames();
+        return Visual.ResolveGameBaseName(gameSpriteNames, defaultSpriteName);
     }
 
     /// <summary>
@@ -538,7 +565,7 @@ public static class Prefabs
     /// The method makes a copy of the default Imperius Warrior prefab.
     /// It removes the sprite container of the copy and adds an empty <c>SpriteContainer</c> object.
     /// Then it adds the visual parts from <see cref="ApplyUnitVisualParts"/>.
-    /// The head position marker is the first visual part whose default sprite name is <see cref="UnitPrefabInfo.headPositionMarker"/>.
+    /// The head position marker is the first visual part whose default sprite name is <see cref="UnitPrefabInfo.headPositionMarker"/>, with case ignored.
     /// If no visual part has this default sprite name, the method uses the first visual part that it made.
     /// If the description has no visual parts, the method uses the <c>SpriteContainer</c> object.
     /// <para>
@@ -572,7 +599,7 @@ public static class Prefabs
         Transform? headPositionMarker = null;
         foreach (var vp in visualParts)
         {
-            if (vp.DefaultSpriteName == unitPrefabInfo.headPositionMarker)
+            if (string.Equals(vp.DefaultSpriteName, unitPrefabInfo.headPositionMarker, StringComparison.OrdinalIgnoreCase))
             {
                 headPositionMarker = vp.visualPart.gameObject.transform;
                 break;
@@ -690,6 +717,7 @@ public static class Prefabs
         outlineObj.SetActive(false);
 
         var visualPart = info.ToVisualPart(false);
+        visualPart.DefaultSpriteName = ResolveDefaultSpriteName(info.defaultSpriteName);
         visualPart.visualPart = visualPartObj;
         visualPart.outline = outlineObj;
 
@@ -983,6 +1011,7 @@ public static class Prefabs
         outlineObj.SetActive(false);
 
         var visualPart = info.ToVisualPart(true);
+        visualPart.DefaultSpriteName = ResolveDefaultSpriteName(info.defaultSpriteName);
         visualPart.visualPart = visualPartObj;
         visualPart.outline = outlineObj;
 
@@ -1148,6 +1177,7 @@ public static class Prefabs
         outlineObj.SetActive(false);
 
         var visualPart = info.ToVisualPart(false);
+        visualPart.DefaultSpriteName = ResolveDefaultSpriteName(info.defaultSpriteName);
         visualPart.visualPart = visualPartObj;
         visualPart.outline = outlineObj;
 
