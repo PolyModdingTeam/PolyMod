@@ -41,6 +41,7 @@ public partial class Plugin : BepInEx.Unity.IL2CPP.BasePlugin
         bool debug = false,
         bool showCoordinates = false,
         bool allowUnsafeIndexes = false,
+        bool skipLaunchData = false,
         string overrideDeviceId = ""
     )
     {
@@ -209,6 +210,12 @@ public partial class Plugin : BepInEx.Unity.IL2CPP.BasePlugin
     /// </remarks>
     internal static void CaptureLaunchData()
     {
+        if (config.skipLaunchData)
+        {
+            ValidLaunch = config.skipLaunchData;
+            return;
+        }
+
         try
         {
             using var client = new NamedPipeClientStream(
@@ -225,12 +232,7 @@ public partial class Plugin : BepInEx.Unity.IL2CPP.BasePlugin
             Disabled = root.GetProperty("disabled").GetBoolean();
             Token = root.GetProperty("token").GetString() ?? "";
         }
-        catch
-        {
-            ValidLaunch = false;
-        }
-
-        ValidLaunch = true; // IN THIS 2.0 ALPHA LAUNCH IS ALWAYS VALID!!!!!!!!!!!
+        catch { }
     }
 
     /// <summary>

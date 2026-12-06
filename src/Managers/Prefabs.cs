@@ -636,12 +636,31 @@ public static class Prefabs
     }
 
     /// <summary>
+    /// Sets the local scale of an object so that its world scale on the x and y axes is the given scale.
+    /// </summary>
+    /// <remarks>
+    /// The method divides the scale by the world scale of the parent object. If the parent scale on an axis is 0, it uses the scale as it is on that axis.
+    /// The z scale is always 1.
+    /// </remarks>
+    /// <param name="transform">The object to scale.</param>
+    /// <param name="scale">The world scale to give the object.</param>
+    private static void SetWorldScale(Transform transform, Vector2 scale)
+    {
+        Vector3 parentScale = transform.parent != null ? transform.parent.lossyScale : Vector3.one;
+        transform.localScale = new Vector3(
+            parentScale.x != 0f ? scale.x / parentScale.x : scale.x,
+            parentScale.y != 0f ? scale.y / parentScale.y : scale.y,
+            1f);
+    }
+
+    /// <summary>
     /// Makes one visual part of a custom unit prefab, with its outline.
     /// </summary>
     /// <remarks>
     /// The visual part object has the name <see cref="VisualPartInfo.defaultSpriteName"/>.
     /// The outline object has the same name plus <c>_Outline</c>, and it is a child of the visual part object.
-    /// The method sets the world position and the z rotation in degrees of both objects from the description.
+    /// The method sets the world position and the z rotation in degrees of both objects from the description,
+    /// and the world scale of the visual part object with <see cref="SetWorldScale"/>. The outline object gets the same scale as its parent.
     /// It deactivates the outline object, which keeps the outline hidden in the UI.
     /// Both objects get a <c>SpriteRenderer</c> that uses <see cref="cachedUnitMaterial"/> in the <c>Units</c> sorting layer.
     /// </remarks>
@@ -665,6 +684,7 @@ public static class Prefabs
         visualPartObj.transform.position = info.coordinates;
         outlineObj.transform.position = info.coordinates;
         visualPartObj.transform.rotation = outlineObj.transform.rotation = Quaternion.Euler(0f, 0f, info.rotation);
+        SetWorldScale(visualPartObj.transform, info.scale);
 
         // this bs was hunting me for so long. that is the thing which makes outline hidden in ui
         outlineObj.SetActive(false);
@@ -694,8 +714,12 @@ public static class Prefabs
     /// Makes an improvement prefab from an <see cref="ImprovementPrefabInfo"/> and puts it in <c>PrefabManager.improvements</c>.
     /// </summary>
     /// <remarks>
-    /// The method makes a copy of the Lumber Hut prefab and removes all children of the copy.
+    /// The method makes a copy of the vanilla Lumber Hut prefab and removes all children of the copy.
     /// Then it adds the visual parts from <see cref="ApplyBuildingVisualParts"/>.
+    /// If the vanilla prefab of the same improvement type has a special component (see <see cref="GetSpecialBuildingFields"/>),
+    /// the method copies that vanilla prefab instead, so the component stays. It then points each field of the component
+    /// to the new visual part at the same position as the part that the field points to in the vanilla prefab.
+    /// If the description has too few visual parts for that, the method writes a warning and makes a simple improvement from the Lumber Hut.
     /// It keeps the prefab when the scene changes.
     /// The prefab replaces the prefab of the same improvement type in <c>PrefabManager.improvements</c>.
     /// If <see cref="ImprovementPrefabInfo.improvementType"/> is null, or the method cannot get the Lumber Hut prefab or make a copy, it does nothing.
@@ -706,7 +730,30 @@ public static class Prefabs
         if (improvementPrefabInfo.improvementType == null)
             return;
 
-        var baseBuilding = PrefabManager.GetPrefab(ImprovementData.Type.LumberHut);
+        var improvementType = (ImprovementData.Type)improvementPrefabInfo.improvementType;
+        Building? vanillaBuilding = null;
+        vanillaImprovements?.TryGetValue(improvementType, out vanillaBuilding);
+
+        SpecialBuildingField[]? specialFields = null;
+        int[]? specialPartIndexes = null;
+        if (vanillaBuilding != null)
+        {
+            specialFields = GetSpecialBuildingFields(vanillaBuilding);
+            if (specialFields != null)
+            {
+                specialPartIndexes = GetSpecialPartIndexes(vanillaBuilding, specialFields);
+                int neededParts = specialPartIndexes == null ? int.MaxValue : specialPartIndexes.Max() + 1;
+                if (improvementPrefabInfo.visualParts.Count < neededParts)
+                {
+                    string neededText = specialPartIndexes == null ? "the vanilla number of" : neededParts.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    Plugin.logger.LogWarning($"The {improvementType} prefab needs at least {neededText} visual parts to keep the behaviour of the vanilla {vanillaBuilding.GetIl2CppType().Name}. PolyMod makes it as a simple improvement.");
+                    specialFields = null;
+                    specialPartIndexes = null;
+                }
+            }
+        }
+
+        Building? baseBuilding = specialFields != null ? vanillaBuilding : GetVanillaImprovementPrefab(ImprovementData.Type.LumberHut);
         if (baseBuilding == null)
             return;
 
@@ -725,10 +772,132 @@ public static class Prefabs
         var svr = buildingInstance.GetComponent<SkinVisualsReference>();
         svr.visualParts = visualParts.ToArray();
 
+        if (specialFields != null && specialPartIndexes != null)
+        {
+            for (int fieldIndex = 0; fieldIndex < specialFields.Length; fieldIndex++)
+                specialFields[fieldIndex].set(buildingInstance, visualParts[specialPartIndexes[fieldIndex]]);
+        }
+
         GameObject.DontDestroyOnLoad(buildingInstance.gameObject);
         customPrefabObjects.Add(buildingInstance.gameObject);
 
-        PrefabManager.improvements[(Polytopia.Data.ImprovementData.Type)improvementPrefabInfo.improvementType] = buildingInstance;
+        PrefabManager.improvements[improvementType] = buildingInstance;
+    }
+
+    /// <summary>
+    /// A field of a special building component that points to one visual part, such as the flipped part of the bridge.
+    /// </summary>
+    /// <param name="name">The name of the field, for the log.</param>
+    /// <param name="get">Gets the object of the visual part that the field points to, or null.</param>
+    /// <param name="set">Makes the field point to a visual part.</param>
+    private sealed record SpecialBuildingField(string name, Func<Building, GameObject?> get, Action<Building, VisualPart> set);
+
+    private static readonly SpecialBuildingField[] bridgeFields =
+    {
+        new("bridge", b => b.Cast<Bridge>().bridge, (b, p) => b.Cast<Bridge>().bridge = p.visualPart),
+        new("bridgeFlipped", b => b.Cast<Bridge>().bridgeFlipped, (b, p) => b.Cast<Bridge>().bridgeFlipped = p.visualPart),
+    };
+
+    private static readonly SpecialBuildingField[] marketFields =
+    {
+        new("BaseMarket", b => b.Cast<Market>().BaseMarket?.gameObject, (b, p) => b.Cast<Market>().BaseMarket = p.renderer.polytopiaSpriteRenderer),
+        new("WoodMarket", b => b.Cast<Market>().WoodMarket?.gameObject, (b, p) => b.Cast<Market>().WoodMarket = p.renderer.polytopiaSpriteRenderer),
+        new("MetalMarket", b => b.Cast<Market>().MetalMarket?.gameObject, (b, p) => b.Cast<Market>().MetalMarket = p.renderer.polytopiaSpriteRenderer),
+        new("FarmersMarket", b => b.Cast<Market>().FarmersMarket?.gameObject, (b, p) => b.Cast<Market>().FarmersMarket = p.renderer.polytopiaSpriteRenderer),
+        new("Roof", b => b.Cast<Market>().Roof?.gameObject, (b, p) => b.Cast<Market>().Roof = p.renderer.polytopiaSpriteRenderer),
+        new("section1", b => b.Cast<Market>().section1?.gameObject, (b, p) => b.Cast<Market>().section1 = p.renderer.polytopiaSpriteRenderer),
+        new("section2", b => b.Cast<Market>().section2?.gameObject, (b, p) => b.Cast<Market>().section2 = p.renderer.polytopiaSpriteRenderer),
+    };
+
+    private static readonly SpecialBuildingField[] lighthouseFields =
+    {
+        new("lightHouseSectionOne", b => b.Cast<Lighthouse>().lightHouseSectionOne?.gameObject, (b, p) => b.Cast<Lighthouse>().lightHouseSectionOne = p.renderer.polytopiaSpriteRenderer),
+        new("lightHouseSectionTwo", b => b.Cast<Lighthouse>().lightHouseSectionTwo?.gameObject, (b, p) => b.Cast<Lighthouse>().lightHouseSectionTwo = p.renderer.polytopiaSpriteRenderer),
+        new("playerColorOne", b => b.Cast<Lighthouse>().playerColorOne?.gameObject, (b, p) => b.Cast<Lighthouse>().playerColorOne = p.renderer.polytopiaSpriteRenderer),
+        new("playerColorTwo", b => b.Cast<Lighthouse>().playerColorTwo?.gameObject, (b, p) => b.Cast<Lighthouse>().playerColorTwo = p.renderer.polytopiaSpriteRenderer),
+        new("lightHouseRoof", b => b.Cast<Lighthouse>().lightHouseRoof?.gameObject, (b, p) => b.Cast<Lighthouse>().lightHouseRoof = p.renderer.polytopiaSpriteRenderer),
+        new("shadow", b => b.Cast<Lighthouse>().shadow?.gameObject, (b, p) => b.Cast<Lighthouse>().shadow = p.renderer.polytopiaSpriteRenderer),
+    };
+
+    private static readonly SpecialBuildingField[] iceBankFields =
+    {
+        new("baseSection", b => b.Cast<IceBank>().baseSection?.gameObject, (b, p) => b.Cast<IceBank>().baseSection = p.renderer.polytopiaSpriteRenderer),
+        new("sectionOne", b => b.Cast<IceBank>().sectionOne?.gameObject, (b, p) => b.Cast<IceBank>().sectionOne = p.renderer.polytopiaSpriteRenderer),
+        new("sectionTwo", b => b.Cast<IceBank>().sectionTwo?.gameObject, (b, p) => b.Cast<IceBank>().sectionTwo = p.renderer.polytopiaSpriteRenderer),
+        new("roof", b => b.Cast<IceBank>().roof?.gameObject, (b, p) => b.Cast<IceBank>().roof = p.renderer.polytopiaSpriteRenderer),
+    };
+
+    /// <summary>
+    /// Gets the fields of the special building component of a vanilla improvement prefab.
+    /// </summary>
+    /// <remarks>
+    /// Some vanilla improvements use a subclass of <c>Building</c> that controls single visual parts:
+    /// <c>Bridge</c> shows one of two parts by the direction of the bridge,
+    /// and <c>Market</c>, <c>Lighthouse</c> and <c>IceBank</c> copy section parts for each level and show parts by the neighbour improvements or the explorers.
+    /// The <c>City</c> component is not supported, because it uses a separate city renderer.
+    /// </remarks>
+    /// <param name="building">The vanilla improvement prefab.</param>
+    /// <returns>The fields, or null if the prefab uses no supported special component.</returns>
+    private static SpecialBuildingField[]? GetSpecialBuildingFields(Building building)
+    {
+        if (building.TryCast<Bridge>() != null) return bridgeFields;
+        if (building.TryCast<Market>() != null) return marketFields;
+        if (building.TryCast<Lighthouse>() != null) return lighthouseFields;
+        if (building.TryCast<IceBank>() != null) return iceBankFields;
+        return null;
+    }
+
+    /// <summary>
+    /// Finds the position in the visual parts of a vanilla improvement prefab of the part that each special field points to.
+    /// </summary>
+    /// <param name="building">The vanilla improvement prefab.</param>
+    /// <param name="fields">The special fields of the prefab.</param>
+    /// <returns>The position of the part of each field, in the order of <paramref name="fields"/>, or null if a field does not point to a visual part.</returns>
+    private static int[]? GetSpecialPartIndexes(Building building, SpecialBuildingField[] fields)
+    {
+        var vanillaParts = building.GetComponent<SkinVisualsReference>()?.visualParts;
+        if (vanillaParts == null)
+            return null;
+
+        int[] indexes = new int[fields.Length];
+        for (int fieldIndex = 0; fieldIndex < fields.Length; fieldIndex++)
+        {
+            GameObject? fieldObject = fields[fieldIndex].get(building);
+            indexes[fieldIndex] = -1;
+            if (fieldObject == null)
+            {
+                Plugin.logger.LogWarning($"The {fields[fieldIndex].name} field of the vanilla {building.GetIl2CppType().Name} prefab is empty");
+                return null;
+            }
+            for (int partIndex = 0; partIndex < vanillaParts.Length; partIndex++)
+            {
+                GameObject partObject = vanillaParts[partIndex].visualPart;
+                if (partObject != null && partObject.GetInstanceID() == fieldObject.GetInstanceID())
+                {
+                    indexes[fieldIndex] = partIndex;
+                    break;
+                }
+            }
+            if (indexes[fieldIndex] < 0)
+            {
+                Plugin.logger.LogWarning($"The {fields[fieldIndex].name} field of the vanilla {building.GetIl2CppType().Name} prefab does not point to a visual part");
+                return null;
+            }
+        }
+        return indexes;
+    }
+
+    /// <summary>
+    /// Gets the vanilla prefab of an improvement type, from before PolyMod made custom prefabs.
+    /// If there is no vanilla snapshot yet, it gets the current prefab.
+    /// </summary>
+    /// <param name="type">The improvement type.</param>
+    /// <returns>The prefab, or null.</returns>
+    private static Building? GetVanillaImprovementPrefab(ImprovementData.Type type)
+    {
+        if (vanillaImprovements != null && vanillaImprovements.TryGetValue(type, out Building? building))
+            return building;
+        return PrefabManager.GetPrefab(type);
     }
 
     /// <summary>
@@ -774,7 +943,8 @@ public static class Prefabs
     /// <remarks>
     /// The visual part object has the name <see cref="VisualPartInfo.defaultSpriteName"/>.
     /// The outline object has the same name plus <c>_Outline</c>, and it is a child of the visual part object.
-    /// The method sets the world position and the z rotation in degrees of both objects from the description.
+    /// The method sets the world position and the z rotation in degrees of both objects from the description,
+    /// and the world scale of the visual part object with <see cref="SetWorldScale"/>. The outline object gets the same scale as its parent.
     /// It deactivates the outline object.
     /// The visual part object gets a <c>PolytopiaSpriteRenderer</c> from <see cref="AddPolytopiaSpriteRenderer"/>.
     /// The outline object gets a renderer only when <paramref name="needsOutline"/> is true.
@@ -800,6 +970,7 @@ public static class Prefabs
 
         visualPartObj.transform.position = outlineObj.transform.position = info.coordinates;
         visualPartObj.transform.rotation = outlineObj.transform.rotation = Quaternion.Euler(0f, 0f, info.rotation);
+        SetWorldScale(visualPartObj.transform, info.scale);
 
         outlineObj.SetActive(false);
 
@@ -940,7 +1111,8 @@ public static class Prefabs
     /// <remarks>
     /// The visual part object has the name <see cref="VisualPartInfo.defaultSpriteName"/>.
     /// The outline object has the same name plus <c>_Outline</c>, and it is a child of the visual part object.
-    /// The method sets the world position and the z rotation in degrees of both objects from the description.
+    /// The method sets the world position and the z rotation in degrees of both objects from the description,
+    /// and the world scale of the visual part object with <see cref="SetWorldScale"/>. The outline object gets the same scale as its parent.
     /// It deactivates the outline object.
     /// Both objects get a <c>PolytopiaSpriteRenderer</c> from <see cref="AddPolytopiaSpriteRenderer"/>.
     /// </remarks>
@@ -963,6 +1135,7 @@ public static class Prefabs
 
         visualPartObj.transform.position = outlineObj.transform.position = info.coordinates;
         visualPartObj.transform.rotation = outlineObj.transform.rotation = Quaternion.Euler(0f, 0f, info.rotation);
+        SetWorldScale(visualPartObj.transform, info.scale);
 
         outlineObj.SetActive(false);
 
