@@ -1,6 +1,6 @@
 # Prefabs
 
-A prefab is the game object that the game shows for a unit, an improvement or a resource. It is made of **visual parts**: sprites with a position, a rotation and settings for tinting and skins. PolyMod can make new prefabs from JSON files, so that new content gets its own look.
+A prefab is the game object that the game shows for a unit, an improvement or a resource. It is made of **visual parts**: sprites with a position, a rotation, a scale and settings for tinting and skins. PolyMod can make new prefabs from JSON files, so that new content gets its own look.
 
 > [!NOTE]
 > The prefab format changed completely in PolyMod 2.0. The old format with `type`, `name` and `visualParts` with `gameObjectName`/`baseName`, and the old `"prefab": "<unit>"` field in `unitData`, no longer exist.
@@ -14,7 +14,7 @@ A prefab is the game object that the game shows for a unit, an improvement or a 
 | `improvementPrefab.json`, `improvementPrefab_*.json` | One [improvement prefab](#improvement-prefabs). |
 | `resourcePrefab.json`, `resourcePrefab_*.json` | One [resource prefab](#resource-prefabs). |
 
-PolyMod reads prefab files after it merges the GLD patches, so they can use the ids of new content. Field names in prefab files are not case-sensitive.
+PolyMod reads prefab files after it merges the GLD patches, so they can use the ids of new content. Field names in prefab files are not case-sensitive, and neither are sprite names: write `defaultSpriteName` and `headPositionMarker` in lowercase, as the dump does.
 
 > [!TIP]
 > Dump the game data to get every vanilla prefab in this format in `DumpedData/Prefabs/prefabs.json`. Copy the prefab that is closest to what you want and change it. See [Debugging and dumping](debugging.md).
@@ -28,6 +28,7 @@ Each prefab has a `visualParts` array. Each visual part is an object:
 | `defaultSpriteName` | string | — | The base name of the sprite of this part. The game looks up the sprite by this name with the tribe, skin and level, as [Textures](textures.md#texture-names) describes. It is also the name of the part's game object. |
 | `coordinates` | `[x, y]` | `[0, 0]` | The position of the part, in world units. |
 | `rotation` | number | `0` | The rotation around the z axis, in degrees. |
+| `scale` | `[x, y]` | `[1, 1]` | The size of the part, as a multiplier of the size that the sprite gets from its [pixels per unit](sprites.md). A negative value flips the sprite on that axis. The outline of the part gets the same scale. See [Scale and pixels per unit](#scale-and-pixels-per-unit). |
 | `tintable` | boolean | `false` | If `true`, the game tints the sprite with the color of the owner. Use it for parts that show the tribe color. The game multiplies the sprite colors by the tribe color, so draw these parts in white: white becomes the exact tribe color, and gray becomes a darker shade of it. Use gray for shading. Other colors mix with the tribe color and do not tint completely. |
 | `skinningLogic` | string | `"UseTribe"` | Which skin the sprite uses: `UseTribe`, `UseClimate`, `UseBirthClimate` or `DontChangeSkin`. |
 | `improvementSkinningLogic` | string | `"FoundingTribe"` | Improvements only. Which skin the sprite uses: `TileOwner`, `TileClimate`, `FoundingTribe` or `DontChangeSkin`. |
@@ -38,6 +39,28 @@ Each prefab has a `visualParts` array. Each visual part is an object:
 Each part also gets an outline object, named `defaultSpriteName` plus `_Outline`, which shows the [outline sprite](textures.md#outlines).
 
 **Drawing order.** For improvements and resources, the first part in the array is drawn at the back and each next part in front of it. For units, it is the other way around: the *last* part is drawn at the back and the first part is drawn in front. The outlines are drawn behind all parts. Use the sorting order overrides to change the order of unit parts.
+
+### Scale and pixels per unit
+
+The pixels per unit of a sprite set its size everywhere the game shows that sprite. The `scale` of a part changes the size only in that prefab. Use `scale` when different prefabs show the same sprite at different sizes.
+
+Some vanilla prefabs do this. For example, the Giant shows the normal `head` sprite with a scale of about `1.15`, and the Knight shows its animal sprite bigger than the other mounted units. If you change the pixels per unit of `head`, the heads of all units change size; if you change the `scale` of the head part of one prefab, only that prefab changes.
+
+In dumped prefabs, `scale` is the world scale of the part in the vanilla prefab, so it includes the scale of the objects that contain the part.
+
+```json
+{
+	"defaultSpriteName": "head",
+	"coordinates": [
+		0,
+		0.4
+	],
+	"scale": [
+		1.15,
+		1.15
+	]
+}
+```
 
 ## Unit prefabs
 
@@ -119,6 +142,21 @@ You can also add a prefab for a vanilla unit, tribe and skin to replace the vani
 ```
 
 An improvement prefab replaces the prefab of that improvement for all tribes and skins. The sprites of the parts still change with the tribe and skin, through the [sprite names](textures.md#texture-names).
+
+### Improvements with special behaviour
+
+Some vanilla improvements have code that shows, hides or copies single visual parts. A custom prefab for one of these improvements keeps that code. The code uses the visual part at the same **position** in `visualParts` as in the vanilla prefab. Dump the vanilla prefab and keep its parts in the same order. You can change the sprites, coordinates, rotation and scale of the parts.
+
+| Improvement | What the game does with the parts |
+| --- | --- |
+| `bridge` | Shows only one of its two parts: the first part for a bridge in one direction and the second part (`bridge-flipped`) for the other direction. |
+| `market` | Shows the forge, windmill and sawmill parts only when the owner of the market has that improvement on a tile next to it. Copies the two section parts for each level and moves the roof to the top. |
+| `lighthouse` | Copies the two section parts and their color parts for each level, colors them with the explorers, and moves the roof to the top. |
+| `icebank` | Copies the two section parts for each level and moves the roof to the top. |
+
+If a custom prefab for one of these improvements has fewer parts than the vanilla prefab, the special code cannot work. PolyMod then writes a warning to the log and makes a simple improvement that shows all of its parts.
+
+A new improvement type, and a custom `city` prefab, always make a simple improvement that shows all of its parts.
 
 ## Resource prefabs
 

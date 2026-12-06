@@ -1,4 +1,5 @@
 using HarmonyLib;
+using Newtonsoft.Json.Linq;
 using Polytopia.Data;
 using UnityEngine;
 using Il2CppSystem.Linq;
@@ -71,19 +72,55 @@ public static class TribePreviews
     public record PreviewInfo(int arrayIdx, SaveStateData saveStateData, PreviewTile[] customPreview);
 
     /// <summary>
+    /// The previews of the game, before PolyMod first changed them. It is null until <see cref="ApplyCustomPreviews"/> runs for the first time.
+    /// </summary>
+    private static List<SaveStateData>? vanillaSaveStateDatas;
+
+    /// <summary>
+    /// The changed previews that <see cref="ApplyCustomPreviews"/> made. The next call destroys them.
+    /// </summary>
+    private static readonly List<SaveStateData> customSaveStateDatas = new();
+
+    /// <summary>
     /// A Harmony postfix on <c>TribePreviewRegistry.PreloadTribePreviews</c>.
-    /// It applies the preview tiles in <see cref="Registry.tribePreviews"/> to the preview of each tribe.
-    /// The preview of a tribe has the name <c>worldpreview_</c> and the tribe name.
-    /// If the game has a preview with that name, the patch replaces it with the changed copy.
-    /// If not, the patch changes a copy of the fallback preview and adds it to the list of previews.
+    /// It calls <see cref="ApplyCustomPreviews"/>.
     /// </summary>
     [HarmonyPostfix]
     [HarmonyPatch(typeof(TribePreviewRegistry), nameof(TribePreviewRegistry.PreloadTribePreviews))]
     public static void PreloadTribePreviews()
     {
+        ApplyCustomPreviews();
+    }
+
+    /// <summary>
+    /// Applies the preview tiles in <see cref="Registry.tribePreviews"/> to the preview of each tribe.
+    /// </summary>
+    /// <remarks>
+    /// The first time, the method keeps a copy of the previews of the game. Each call starts again from that copy, so a second call does not apply the tiles twice.
+    /// The preview of a tribe has the name <c>worldpreview_</c> and the tribe name.
+    /// If the game has a preview with that name, the method replaces it with the changed copy.
+    /// If not, the method changes a copy of the fallback preview and adds it to the list of previews.
+    /// The method destroys the changed previews of the previous call.
+    /// If the game has not loaded its previews yet, the method does nothing.
+    /// </remarks>
+    internal static void ApplyCustomPreviews()
+    {
+        if (TribePreviewRegistry.saveStateDatas == null)
+            return;
+
+        vanillaSaveStateDatas ??= TribePreviewRegistry.saveStateDatas.ToList();
+        List<SaveStateData> saveStateDatas = new(vanillaSaveStateDatas);
+
+        foreach (SaveStateData oldCustomSaveStateData in customSaveStateDatas)
+        {
+            if (oldCustomSaveStateData != null)
+                UnityEngine.Object.Destroy(oldCustomSaveStateData);
+        }
+        customSaveStateDatas.Clear();
+
         Dictionary<string, PreviewInfo> previewSaveStateDatas = new();
 
-        SaveStateData fallbackSaveStateData = TribePreviewRegistry.saveStateDatas[TribePreviewRegistry.fallbackStateIndex];
+        SaveStateData fallbackSaveStateData = saveStateDatas[TribePreviewRegistry.fallbackStateIndex];
         foreach (string tribe in Registry.tribePreviews.Keys)
         {
             string previewId = "worldpreview_" + tribe;
@@ -91,9 +128,9 @@ public static class TribePreviews
             previewSaveStateDatas[previewId] = new(TribePreviewRegistry.fallbackStateIndex, fallbackSaveStateData, customPreview);
         }
 
-        for (int i = 0; i < TribePreviewRegistry.saveStateDatas.Length; i++)
+        for (int i = 0; i < saveStateDatas.Count; i++)
         {
-            SaveStateData saveStateData = TribePreviewRegistry.saveStateDatas[i];
+            SaveStateData saveStateData = saveStateDatas[i];
             if (previewSaveStateDatas.TryGetValue(saveStateData.name, out PreviewInfo? existingPreview))
             {
                 previewSaveStateDatas[saveStateData.name] = new(i, saveStateData, existingPreview.customPreview);
@@ -107,17 +144,75 @@ public static class TribePreviews
             if (customSaveStateData == null)
                 continue;
 
+            customSaveStateDatas.Add(customSaveStateData);
             if (data.arrayIdx == TribePreviewRegistry.fallbackStateIndex)
-            {
-                List<SaveStateData> saveStateDatas = TribePreviewRegistry.saveStateDatas.ToList();
                 saveStateDatas.Add(customSaveStateData);
-                TribePreviewRegistry.saveStateDatas = saveStateDatas.ToArray();
-            }
             else
+                saveStateDatas[data.arrayIdx] = customSaveStateData;
+        }
+
+        TribePreviewRegistry.saveStateDatas = saveStateDatas.ToArray();
+    }
+
+    /// <summary>
+    /// Destroys the cached preview images of the tribe selection screen and clears the cache.
+    /// The game then takes a new snapshot of each preview the next time it shows it.
+    /// </summary>
+    internal static void ClearPreviewImageCache()
+    {
+        foreach (var entry in TribePreviewRegistry.tribePreviewCache)
+        {
+            if (entry.Value != null)
+                UnityEngine.Object.Destroy(entry.Value);
+        }
+        TribePreviewRegistry.tribePreviewCache.Clear();
+    }
+
+    /// <summary>
+    /// Reads the <c>preview</c> field of each tribe in a GLD patch into <see cref="Registry.tribePreviews"/>.
+    /// The key is the tribe name, as the <c>tribeData</c> object of the patch gives it.
+    /// A preview from a later patch replaces a preview from an earlier patch, as when PolyMod merges the patches.
+    /// If a preview is not valid, the method writes an error to the log and skips it.
+    /// </summary>
+    /// <param name="mod">The mod that contains the patch. The method uses it only in the error message.</param>
+    /// <param name="patch">The GLD patch.</param>
+    internal static void LoadPreviewsFromPatch(Mod mod, JObject patch)
+    {
+        JToken? tribeDataToken = patch["tribeData"];
+        if (tribeDataToken == null || tribeDataToken.Type != JTokenType.Object)
+            return;
+
+        foreach (var tribe in tribeDataToken.Cast<JObject>().Properties().ToArray())
+        {
+            if (tribe == null || tribe.Value == null || tribe.Value.Type != JTokenType.Object)
+                continue;
+
+            try
             {
-                TribePreviewRegistry.saveStateDatas[data.arrayIdx] = customSaveStateData;
+                ReadPreview(tribe.Name, tribe.Value.Cast<JObject>());
+            }
+            catch (Exception exception)
+            {
+                Plugin.logger.LogError($"Error on loading the preview of {tribe.Name} from {mod.id} mod: {exception.Message}");
             }
         }
+    }
+
+    /// <summary>
+    /// Reads the <c>preview</c> field of one tribe entry into <see cref="Registry.tribePreviews"/>.
+    /// If the entry has no <c>preview</c> array, the method does nothing.
+    /// Both the GLD loading and the hot reload use this method, so they read previews the same way.
+    /// </summary>
+    /// <param name="tribeName">The name of the tribe, as the key of its entry in <c>tribeData</c>.</param>
+    /// <param name="tribe">The tribe entry.</param>
+    /// <exception cref="System.Text.Json.JsonException">The preview is not a valid array of preview tiles.</exception>
+    internal static void ReadPreview(string tribeName, JObject tribe)
+    {
+        JToken? previewToken = tribe["preview"];
+        if (previewToken == null || previewToken.Type != JTokenType.Array)
+            return;
+
+        Registry.tribePreviews[tribeName] = System.Text.Json.JsonSerializer.Deserialize<PreviewTile[]>(previewToken.ToString())!;
     }
 
     /// <summary>

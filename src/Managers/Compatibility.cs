@@ -15,11 +15,6 @@ internal static class Compatibility
     /// </summary>
     internal static string checksum = string.Empty;
 
-    /// <summary>
-    /// The flag that tells if the tribe and skin selection must go back to the default values.
-    /// It is true when the global checksum is different from the checksum of the last start.
-    /// </summary>
-    internal static bool shouldResetSettings = false;
     private static bool sawSignatureWarning;
     private const string downloadLink = "https://polymod.dev/download/";
 
@@ -209,7 +204,9 @@ internal static class Compatibility
     /// If the launch is not valid and the platform is not Android, it shows a popup with the exit and download buttons, and stops.
     /// </para>
     /// <para>
-    /// It writes the global checksum to the checksum file. If the checksum changed since the last start, it sets <see cref="shouldResetSettings"/>.
+    /// If the global checksum is different from the checksum file and debug mode is off, it resets the tribe and skin selections
+    /// with <see cref="RestorePreliminaryGameSettings"/> and writes the new checksum to the file.
+    /// In debug mode it does not reset and does not change the file, so the reset happens at the first start without debug mode.
     /// </para>
     /// <para>
     /// If the game version is newer than the version of the last warning, it saves the game version and shows a version mismatch popup.
@@ -259,14 +256,12 @@ internal static class Compatibility
         }
         catch (FileNotFoundException) { }
 
-        File.WriteAllText(
-            Plugin.CHECKSUM_PATH,
-            checksum
-        );
-        if (lastChecksum != checksum)
-        {
-            shouldResetSettings = true;
-        }
+        // In debug mode the reset waits, and the checksum file keeps the old checksum,
+        // so the reset still happens at the first start without debug mode.
+        if (lastChecksum != checksum && !Plugin.config.debug)
+            RestorePreliminaryGameSettings();
+        if (!Plugin.config.debug || lastChecksum == checksum)
+            File.WriteAllText(Plugin.CHECKSUM_PATH, checksum);
 
         Version incompatibilityWarningLastVersion = new(PlayerPrefs.GetString(
             Plugin.INCOMPATIBILITY_WARNING_LAST_VERSION_KEY,
@@ -310,16 +305,26 @@ internal static class Compatibility
     }
 
     /// <summary>
-    /// Prefix patch for <c>StartScreen_UI2.OnResumeButtonLongPress</c>. The game calls that method on a long press of the resume button.
-    /// The patch compares the checksum of the first single-player saved game before the original method runs.
+    /// Prefix patch for <c>GameManager.ResumeSingleplayerGame</c>. The resume button of the start screen calls that method.
+    /// The patch compares the checksum of the first single-player saved game, which is the game that the method opens, before the game opens.
     /// </summary>
-    /// <param name="__instance">The start screen.</param>
-    /// <returns>False to skip the original method when the checksums are different. True to let the original method run.</returns>
+    /// <remarks>
+    /// If a game is already loading or there is no single-player saved game, the patch does not check, and the original method runs.
+    /// </remarks>
+    /// <param name="__instance">The game manager.</param>
+    /// <returns>False to stop the game from opening when the checksums are different. True to let the original method run.</returns>
     [HarmonyPrefix]
-    [HarmonyPatch(typeof(StartScreen_UI2), nameof(StartScreen_UI2.OnResumeButtonLongPress))]
-    private static bool StartScreen_OnResumeButtonClick(StartScreen_UI2 __instance)
+    [HarmonyPatch(typeof(GameManager), nameof(GameManager.ResumeSingleplayerGame))]
+    private static bool GameManager_ResumeSingleplayerGame(GameManager __instance)
     {
-        return CheckSignatures(__instance.OnResumeButtonLongPress, LocalSaveFileUtils.GetSaveFiles(PolytopiaBackendBase.Game.GameType.SinglePlayer)[0]);
+        if (__instance.isLoadingGame)
+            return true;
+
+        var saveFiles = LocalSaveFileUtils.GetSaveFiles(PolytopiaBackendBase.Game.GameType.SinglePlayer);
+        if (saveFiles == null || saveFiles.Length == 0)
+            return true;
+
+        return CheckSignatures(__instance.ResumeSingleplayerGame, saveFiles[0]);
     }
 
     /// <summary>
@@ -391,32 +396,55 @@ internal static class Compatibility
     }
 
     /// <summary>
-    /// Prefix patch for <c>TribeSelectorScreen.Show</c>. If <see cref="shouldResetSettings"/> is true, it calls
-    /// <see cref="RestorePreliminaryGameSettings"/> and sets the flag to false.
+    /// Clears the disabled tribes and the selected skins in every game settings file that the game saved, and in the preliminary game settings.
     /// </summary>
-    /// <param name="instant">The value that tells the game to show the screen without animation. The patch does not use it.</param>
-    /// <returns>Always true, so the original method always runs.</returns>
-    [HarmonyPrefix]
-    [HarmonyPatch(typeof(TribeSelectorScreen), nameof(TribeSelectorScreen.Show))]
-    private static bool TribeSelectorScreen_Show(bool instant = false)
+    /// <remarks>
+    /// PolyMod calls this method when the global checksum changes, because the ids of modded tribes and skins can then point to different tribes and skins.
+    /// The game keeps settings files for groups of game types and game modes. The method goes through every pair of <c>GameType</c> and <c>GameMode</c>,
+    /// gets the name of its settings file from the game, and resets each file once.
+    /// It saves a file again only if the loaded settings belong to that file, so it never writes default settings over a file that the game could not read.
+    /// If a file cannot be reset, the method writes a warning to the log and continues with the next file.
+    /// </remarks>
+    internal static void RestorePreliminaryGameSettings()
     {
-        if (shouldResetSettings)
+        HashSet<string> resetFiles = new();
+        foreach (var gameType in Enum.GetValues<PolytopiaBackendBase.Game.GameType>())
         {
-            RestorePreliminaryGameSettings();
-            shouldResetSettings = false;
+            foreach (var gameMode in Enum.GetValues<PolytopiaBackendBase.Game.GameMode>())
+            {
+                string settingsName = GameSettingsExtensions.GetSettingsNameFromModes(gameType, gameMode);
+                if (!resetFiles.Add(settingsName))
+                    continue;
+
+                try
+                {
+                    if (!GameSettingsExtensions.TryLoadFromDisk(out GameSettings settings, gameType, gameMode))
+                        continue;
+                    if (GameSettingsExtensions.GetSettingsNameFromModes(settings.GameType, settings.BaseGameMode) != settingsName)
+                        continue;
+                    ClearTribeSettings(settings);
+                    settings.SaveToDisk();
+                }
+                catch (Exception exception)
+                {
+                    Plugin.logger.LogWarning($"Could not reset the {settingsName} game settings: {exception.Message}");
+                }
+            }
         }
-        return true;
+
+        if (GameManager.PreliminaryGameSettings != null)
+            ClearTribeSettings(GameManager.PreliminaryGameSettings);
+        Plugin.logger.LogInfo("Mods changed, so the tribe and skin selections were reset");
     }
 
     /// <summary>
-    /// Clears the disabled tribes and the selected skins in the preliminary game settings.
-    /// Then it writes these settings to disk.
+    /// Clears the disabled tribes and the selected skins in game settings.
     /// </summary>
-    internal static void RestorePreliminaryGameSettings()
+    /// <param name="settings">The game settings to clear.</param>
+    private static void ClearTribeSettings(GameSettings settings)
     {
-        GameManager.PreliminaryGameSettings.disabledTribes.Clear();
-        GameManager.PreliminaryGameSettings.selectedSkins.Clear();
-        GameManager.PreliminaryGameSettings.SaveToDisk();
+        settings.disabledTribes.Clear();
+        settings.selectedSkins.Clear();
     }
 
     /// <summary>

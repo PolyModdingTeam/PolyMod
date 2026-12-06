@@ -103,12 +103,6 @@ public static class Registry
     internal static int climateAutoidx = (int)Enum.GetValues<TribeType>().Last();
 
     /// <summary>
-    /// The prefab files that PolyMod loads after it merges the GLD patches.
-    /// Each entry contains the mod and one of its files. A mod can have more than one entry.
-    /// </summary>
-    internal static List<(Mod mod, Mod.File file)> filesQueueToBeProcessedAfterGLDMerge = new();
-
-    /// <summary>
     /// Gets the mod sprite that is the best match for a base name, a tribe, a skin and a level.
     /// The method changes the tribe and the skin to their <c>EnumCache</c> names and calls <see cref="GetSpriteByText"/>.
     /// </summary>

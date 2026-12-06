@@ -105,6 +105,7 @@ PolyScripts can use the public API of PolyMod. Some useful members:
 | `PolyMod.Registry.GetSpriteByText(...)` | The same with tribe, skin and level as text. |
 | `PolyMod.Loader.AddPatchDataType(section, enumType)` | Registers a new GLD section whose entries become values of an enum. |
 | `PolyMod.Loader.AddTypeHandler(enumType, handler)` | Runs code for each GLD entry of a section. |
+| `PolyMod.Loader.AddFileHandler(stage, pattern, handler)` | Runs code for each mod file whose name matches a pattern. See [Loading your own files](#loading-your-own-files). |
 | `PolyMod.Managers.Visual.BuildSprite(bytes, pivot, pixelsPerUnit)` | Makes a sprite from PNG bytes. |
 | `PolyMod.Managers.Visual.ShowSetWidth(popup, width)` | Shows a legacy popup with a custom width. |
 | `PolyMod.Managers.Prefabs.unitInfos`, `improvementInfos`, `resourceInfos` | The prefab descriptions that PolyMod will make. |
@@ -142,6 +143,34 @@ if (unitData.HasAbility(berserk)) { /* ... */ }
 ```
 
 `AddTypeHandler` only works for a type that has a section registered with `AddPatchDataType` (or by PolyMod). Register both in `Load`, because PolyMod reads the GLD after all scripts are loaded.
+
+### Loading your own files
+
+PolyMod loads mod files with **file handlers**. A file handler has a regular expression for the file name and runs in one load stage. PolyMod loads its own files the same way, for example `patch.json`, `sprites.json` and `.png` files. Your script can add a handler for its own file type:
+
+```cs
+public static void Load(ManualLogSource logger)
+{
+    // Runs for "mydata.json" and "mydata_*.json" in every mod, after the GLD is processed.
+    Loader.AddFileHandler(Loader.FileLoadStage.AfterGameData, @"^mydata(_.*)?\.json$", context =>
+    {
+        string text = Loader.ReadFileText(context.file);
+        logger.LogInfo($"{context.mod.id} has {context.file.name}: {text.Length} characters");
+    });
+}
+```
+
+| Stage | When it runs | What PolyMod loads in it |
+| --- | --- | --- |
+| `BeforeGameData` | After PolyMod sorts the mods, before the game reads the GLD. | Assemblies, sprite info files, language files. |
+| `GameData` | When the game reads the GLD. `context.gameLogicData` is the GLD that patches merge into. | Localization files, GLD patches, textures, asset bundles. |
+| `AfterGameData` | After PolyMod processes the merged GLD, so the ids of new content exist. | Prefab files. |
+
+PolyMod runs all handlers of one stage on the files of all mods, in the load order of the mods, before the next stage starts. The pattern is matched against the file name only, without folders. `context.match` gives the groups of your pattern. If your handler throws an exception, PolyMod writes it to the log. In the `BeforeGameData` and `GameData` stages it also sets the status of the mod that contains the file to *Error* and stops loading that mod. In the `AfterGameData` stage it continues with the next file.
+
+Add handlers in `Load`. A handler for `GameData` or `AfterGameData` then gets the files of all mods. A handler for `BeforeGameData` only gets the files that PolyMod reads after your script is loaded, because scripts load in that stage.
+
+A hot reload does not run your handlers. It reads files from disk again without changing the mod checksums, so a handler could change more than visuals in a game whose checksums still match. Restart the game to test changes to files that your handlers load.
 
 ## Configuration
 

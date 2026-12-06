@@ -10,8 +10,9 @@ namespace PolyMod;
 public class VisualPartInfo
 {
     /// <summary>
-    /// The default sprite name of the visual part.
+    /// The default sprite name of the visual part, in any case.
     /// PolyMod also uses it as the name of the visual part object.
+    /// When PolyMod makes the prefab, it changes the name to the case of the game sprite, because the game looks up its own sprites by their exact names.
     /// </summary>
     [JsonInclude]
     public string? defaultSpriteName;
@@ -42,6 +43,17 @@ public class VisualPartInfo
     /// </summary>
     [JsonInclude]
     public float rotation = 0f;
+
+    /// <summary>
+    /// The world scale of the visual part on the x and y axes. The default is <c>[1, 1]</c>.
+    /// </summary>
+    /// <remarks>
+    /// The scale multiplies the size that the sprite gets from its pixels per unit, so different prefabs can show the same sprite at different sizes.
+    /// The outline object is a child of the visual part object, so it gets the same scale.
+    /// A negative value flips the sprite on that axis.
+    /// </remarks>
+    [JsonInclude]
+    public Vector2 scale = new Vector2(1, 1);
 
     /// <summary>
     /// The flag that lets the game tint the sprite with the team color.
@@ -100,6 +112,8 @@ public class VisualPartInfo
     /// If an object has no <c>SpriteRenderer</c>, its sorting order is null.
     /// <see cref="coordinates"/> gets the world position of the visual part object.
     /// <see cref="rotation"/> gets the world rotation of the visual part object around the z axis, in degrees.
+    /// <see cref="scale"/> gets the world scale of the visual part object on the x and y axes, so it includes the scale of each parent object.
+    /// <see cref="defaultSpriteName"/> gets the default sprite name in lowercase, as PolyMod writes all names.
     /// </remarks>
     /// <param name="visualPart">The visual part to copy. Its visual part object must not be null.</param>
     public void CopyFromVisualPart(SkinVisualsReference.VisualPart visualPart)
@@ -124,7 +138,9 @@ public class VisualPartInfo
 
         coordinates = visualPart.visualPart.transform.position;
         rotation = visualPart.visualPart.transform.eulerAngles.z;
-        defaultSpriteName = visualPart.DefaultSpriteName;
+        Vector3 lossyScale = visualPart.visualPart.transform.lossyScale;
+        scale = new Vector2(lossyScale.x, lossyScale.y);
+        defaultSpriteName = visualPart.DefaultSpriteName?.ToLowerInvariant();
         tintable = visualPart.tintable;
         skinningLogic = visualPart.skinLogic;
         improvementSkinningLogic = visualPart.improvementSkinLogic;

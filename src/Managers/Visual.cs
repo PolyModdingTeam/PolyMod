@@ -104,7 +104,7 @@ public static class Visual
         /// <summary>
         /// The name of the source image.
         /// For <see cref="OriginType.Outer"/>, it is the name of a mod texture.
-        /// For <see cref="OriginType.Inner"/>, it is the name of a game sprite.
+        /// For <see cref="OriginType.Inner"/>, it is the name of a game sprite, with the exact case, because game sprite names are case-sensitive.
         /// </summary>
         [JsonInclude]
         public string? name;
@@ -1625,9 +1625,80 @@ public static class Visual
     }
 
     /// <summary>
+    /// Reads the names of all game sprites from <c>AtlasData.raw</c> into a new list.
+    /// The first item of each atlas row is the atlas name, so the method skips it.
+    /// </summary>
+    /// <remarks>
+    /// PolyMod writes and reads sprite names in lowercase, but the game looks up its own sprites by their exact names, for example <c>Market_base</c>.
+    /// Callers use this list to get the exact name with <see cref="FindGameSpriteName"/> or <see cref="ResolveGameBaseName"/>.
+    /// Keep the list only while you make one group of sprites or prefabs, and do not store it: PolyMod keeps no permanent copy of the game names.
+    /// No two game sprite names differ only in case.
+    /// </remarks>
+    /// <returns>The names of all game sprites.</returns>
+    internal static List<string> ReadGameSpriteNames()
+    {
+        List<string> names = new();
+        for (int atlasIndex = 0; atlasIndex < AtlasData.raw.Count; atlasIndex++)
+        {
+            string[] row = AtlasData.raw[atlasIndex];
+            for (int nameIndex = 1; nameIndex < row.Length; nameIndex++)
+                names.Add(row[nameIndex]);
+        }
+        return names;
+    }
+
+    /// <summary>
+    /// Finds the exact name of the game sprite whose name is the same as the given name when case is ignored.
+    /// </summary>
+    /// <param name="gameSpriteNames">The names from <see cref="ReadGameSpriteNames"/>.</param>
+    /// <param name="name">The name to look for, in any case.</param>
+    /// <returns>The exact name of the game sprite, or null if no game sprite has that name.</returns>
+    internal static string? FindGameSpriteName(List<string> gameSpriteNames, string name)
+    {
+        foreach (string gameSpriteName in gameSpriteNames)
+        {
+            if (string.Equals(gameSpriteName, name, StringComparison.OrdinalIgnoreCase))
+                return gameSpriteName;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Gets a base sprite name in the case that the game uses, for the default sprite name of a visual part.
+    /// </summary>
+    /// <remarks>
+    /// The game makes sprite names from a base name and the tribe, skin and level, for example <c>Market_base_imperius</c> from <c>Market_base</c>,
+    /// and it looks them up with the exact case. The tribe, skin and level parts are always lowercase, so only the base name needs the game case.
+    /// The method finds a game sprite whose name is the base name, or starts with the base name and <c>_</c>, when case is ignored,
+    /// and returns the base name with the case of that sprite. If a game sprite matches with the exact case, the method returns the base name as it is.
+    /// If no game sprite matches, the base name is a mod sprite. PolyMod finds mod sprites in any case, so the method returns the base name as it is.
+    /// </remarks>
+    /// <param name="gameSpriteNames">The names from <see cref="ReadGameSpriteNames"/>.</param>
+    /// <param name="baseName">The base name, in any case.</param>
+    /// <returns>The base name in the game case, or the base name as it is.</returns>
+    internal static string ResolveGameBaseName(List<string> gameSpriteNames, string baseName)
+    {
+        string? resolvedName = null;
+        foreach (string gameSpriteName in gameSpriteNames)
+        {
+            if (gameSpriteName.Length < baseName.Length) continue;
+            if (gameSpriteName.Length > baseName.Length && gameSpriteName[baseName.Length] != '_') continue;
+            if (!gameSpriteName.StartsWith(baseName, StringComparison.OrdinalIgnoreCase)) continue;
+
+            string gameBaseName = gameSpriteName[..baseName.Length];
+            if (gameBaseName == baseName)
+                return baseName;
+            resolvedName ??= gameBaseName;
+        }
+        return resolvedName ?? baseName;
+    }
+
+    /// <summary>
     /// Makes and registers the sprites in <see cref="pendingInnerOriginSpriteInfos"/>, and then clears that list.
-    /// For each entry, the method finds the game sprite with the origin name.
-    /// If the game sprite does not exist, it writes a warning to the log and skips the entry.
+    /// For each entry, the method finds the game sprite with the origin name, in any case. The game looks up its sprites by their exact names,
+    /// so if the name does not have the game case, for example <c>weapon_sword_sfinx_outline</c>, the method gets the exact name
+    /// (<c>weapon_sword_sfinx_Outline</c>) with <see cref="FindGameSpriteName"/>. It reads the game sprite names only for that, and only once per call.
+    /// If the game sprite does not exist, or the entry has no origin name, it writes a warning to the log and skips the entry.
     /// If the entry has a pivot, pixels per unit or an outline, the method makes a new sprite with these settings.
     /// A setting that the entry does not have comes from the game sprite.
     /// Without these settings, the method registers the game sprite with no changes.
@@ -1636,15 +1707,35 @@ public static class Visual
     {
         Plugin.logger.LogInfo($"Creating sprites with inner origin...");
         SpriteAtlasManager spriteAtlasManager = GameManager.GetSpriteAtlasManager();
+        List<string>? gameSpriteNames = null;
 
         foreach (KeyValuePair<string, SpriteInfo> spriteInfoPair in pendingInnerOriginSpriteInfos)
         {
             string spriteName = spriteInfoPair.Key;
             SpriteInfo spriteInfo = spriteInfoPair.Value;
 
+            string? originName = spriteInfo.spriteOrigin!.name;
+            if (originName == null)
+            {
+                Plugin.logger.LogWarning($"Inner origin of '{spriteName}' has no name");
+                continue;
+            }
+
             Sprite originalSprite = spriteAtlasManager
-                .DoSpriteLookup(spriteInfo.spriteOrigin!.name, TribeType.None, SkinType.Default)
+                .DoSpriteLookup(originName, TribeType.None, SkinType.Default)
                 .sprite;
+
+            if (originalSprite == null)
+            {
+                gameSpriteNames ??= ReadGameSpriteNames();
+                if (FindGameSpriteName(gameSpriteNames, originName) is string gameSpriteName)
+                {
+                    originName = gameSpriteName;
+                    originalSprite = spriteAtlasManager
+                        .DoSpriteLookup(originName, TribeType.None, SkinType.Default)
+                        .sprite;
+                }
+            }
 
             if (originalSprite == null)
             {

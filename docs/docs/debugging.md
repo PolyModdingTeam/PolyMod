@@ -8,7 +8,7 @@ The **Config** button of the hub opens the PolyMod settings:
 
 | Setting | Effect |
 | --- | --- |
-| Debug | Shows the BepInEx console window with the live log, adds the **Dump** button to the hub, and turns off the warning for saved games with a different mod set. |
+| Debug | Shows the BepInEx console window with the live log, adds the **Dump** and **Hot reload** buttons to the hub, and turns off the warning for saved games with a different mod set. |
 | Show coordinates | Shows the coordinates of every tile in games and in the [tribe previews](tribe-previews.md#finding-coordinates). |
 
 ## The log
@@ -54,6 +54,34 @@ In debug mode, the hub has a **Dump** button. It writes the data of the running 
 > The dumped `GameLogicData` file is the best reference for vanilla values. Use it together with the [GLD reference](../gld/index.md), which explains the fields.
 
 The dump contains the *vanilla* GLD, without the patches of your mods. The sprite dump contains only the atlases that are loaded at the time, so dump while a game is open to get the in-game sprites.
+
+The dump writes all sprite names in lowercase, also in `prefabs.json`. PolyMod reads sprite names in any case and finds the game sprite with the same name, so you can copy the dumped names as they are.
+
+## Hot reloading visuals
+
+Hot reload lets you test changes to the look of your mod without a restart. In debug mode, the hub has a **Hot reload** button. Open the hub with **Ctrl + Tab** while a game is open, so that you see the result on the map at once.
+
+A hot reload reads these files of every loaded mod from disk again:
+
+- the [textures](textures.md) (`.png` files),
+- the [sprites files](sprites.md) (`sprites.json`, `sprites_*.json`),
+- the [prefab files](prefabs.md) (`prefabs.json`, `unitPrefab.json`, `improvementPrefab.json`, `resourcePrefab.json` and their `_*` variants),
+- the [tribe previews](tribe-previews.md): only the `preview` field of the tribes in the GLD patches.
+
+Then PolyMod makes all mod sprites, prefabs and tribe previews again. If a game is open, it renders the map again, so all tiles, units, improvements and resources use the new files. The tribe selection screen also takes new preview images. You can add, change and remove files: a sprite, a prefab or a preview that you remove goes back to the vanilla one.
+
+A hot reload does **not** read:
+
+- the rest of the GLD patches, localization files, audio files, asset bundles and `.dll` files,
+- files that a [PolyScript file handler](polyscripts.md#loading-your-own-files) loads,
+- new mods, or mods that were disabled or had errors at the start.
+
+To test changes to these, restart the game. A new skin or a new unit type comes from a GLD patch, so add it and restart once. After that, you can hot reload its visuals.
+
+> [!NOTE]
+> Hot reload does not change the checksum of your mod, which PolyMod made at the start. It is for testing only: restart the game before you play with other players.
+
+A [PolyScript](polyscripts.md) can start a hot reload with `PolyMod.Managers.HotReload.ReloadVisuals()`. It works only in debug mode, like the button, and returns `false` otherwise. A PolyScript that makes visuals in its own code can listen to the `PolyMod.Managers.HotReload.OnVisualsReloaded` event to make them again after each hot reload.
 
 ## Common problems
 
