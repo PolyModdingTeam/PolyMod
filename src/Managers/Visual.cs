@@ -913,53 +913,6 @@ public static class Visual
         );
     }
 
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(ThroneRoomScreen_UI2), nameof(ThroneRoomScreen_UI2.RunLayout))]
-    private static void ThroneRoomScreen_UI2_RunLayout(ThroneRoomScreen_UI2 __instance)
-    {
-        SpriteAtlasManager spriteAtlasManager = GameManager.GetSpriteAtlasManager();
-        foreach (Achievement achievement in GameManager.GetAchievementManager().GetAchievements())
-        {
-            if (!__instance.achievementButtons.TryGetValue(achievement.type, out UIRoundButton_UI2 button))
-                continue;
-
-            button.SetSprite(spriteAtlasManager.GetSprite(achievement.GetSpriteName() + "_bw", "UI"));
-            button.SetStyle(UIButtonBase_UI2.ButtonStyle.Disabled);
-        }
-    }
-
-    [HarmonyPrefix]
-    [HarmonyPatch(typeof(ThroneRoomScreen_UI2), nameof(ThroneRoomScreen_UI2.OnAchievementButtonCliced))]
-    private static bool ThroneRoomScreen_UI2_OnAchievementButtonCliced()
-    {
-        BasicPopup popup = PopupManager.GetBasicPopup();
-        popup.Header = Localization.Get("polymod.hub");
-        popup.Description = Localization.Get(
-            "polymod.achi.vanillaonly",
-            new Il2CppSystem.Object[] { Localization.Get("throne.achievements", Array.Empty<Il2CppSystem.Object>()) }
-        );
-        popup.buttonData = new PopupBase.PopupButtonData[] { new("buttons.ok") };
-        popup.Show();
-        return false;
-    }
-
-    private const string MIGHTYLEADER = "mightyleader";
-
-    /// <summary>
-    /// A Harmony postfix on <c>PopupContentBuilder.GetMightyLeaderTopImage</c>.
-    /// It replaces the image with the registered <c>mightyleader</c> sprite for the tribe and visual skin of the player, if one exists.
-    /// </summary>
-    /// <param name="__result">The image that the original method gives.</param>
-    /// <param name="player">The player that the popup is for.</param>
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(PopupContentBuilder), nameof(PopupContentBuilder.GetMightyLeaderTopImage))]
-    public static void PopupContentBuilder_GetMightyLeaderTopImage(ref Sprite __result, PlayerState player)
-    {
-        Sprite? sprite = Registry.GetSprite(MIGHTYLEADER, player.tribe, player.GetVisualSkin());
-        if (sprite != null)
-            __result = sprite;
-    }
-
     /// <summary>
     /// Shows a popup with a fixed custom width.
     /// The method adds the width to <see cref="basicPopupWidths"/> and then shows the popup.
