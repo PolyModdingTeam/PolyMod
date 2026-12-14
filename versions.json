@@ -4,6 +4,14 @@
         "platforms": [
             {
                 "type": "win",
+                "subtype": "steam",
+                "bepinexZip": "https://builds.bepinex.dev/projects/bepinex_be/788/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788%2B5b766a3.zip",
+                "polymodDll": "https://github.com/PolyModdingTeam/PolyMod/releases/download/v2.0.0-pre.4/PolyMod.dll",
+                "additionalZip": ""
+            },
+            {
+                "type": "win",
+                "subtype": "epic",
                 "bepinexZip": "https://builds.bepinex.dev/projects/bepinex_be/788/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788%2B5b766a3.zip",
                 "polymodDll": "https://github.com/PolyModdingTeam/PolyMod/releases/download/v2.0.0-pre.4/PolyMod.dll",
                 "additionalZip": ""
