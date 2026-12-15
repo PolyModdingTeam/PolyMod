@@ -4,7 +4,7 @@ This guide makes a small mod that changes the warrior and adds a new unit. It ta
 
 ## 1. Install PolyMod
 
-Install PolyMod with the [PolyMod Launcher](https://polymod.dev/download/) and start the game once from the launcher. PolyMod then makes the `Mods` folder in the game folder.
+Install PolyMod with the [PolyMod Launcher](https://polymod.dev/download) and start the game once from the launcher. PolyMod then makes the `Mods` folder in the game folder.
 
 ## 2. Make the mod folder
 
