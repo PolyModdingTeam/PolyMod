@@ -22,6 +22,6 @@ PolyMod lets you play Polytopia with new tribes, units, buildings, skins and muc
 
 ## Links
 
-- [Download PolyMod](https://polymod.dev/download/)
+- [Download PolyMod & PolyMod Launcher](https://polymod.dev/download)
 - [Source code](https://github.com/PolyModdingTeam/PolyMod)
 - [Discord](https://discord.gg/eWPdhWtfVy)

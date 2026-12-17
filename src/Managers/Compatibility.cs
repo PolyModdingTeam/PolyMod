@@ -16,7 +16,7 @@ internal static class Compatibility
     internal static string checksum = string.Empty;
 
     private static bool sawSignatureWarning;
-    private const string downloadLink = "https://polymod.dev/download/";
+    private const string downloadLink = "https://polymod.dev/download";
 
     /// <summary>
     /// Calculates the checksum of each mod and the global checksum.
