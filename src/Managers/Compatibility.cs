@@ -292,11 +292,11 @@ internal static class Compatibility
         }
     }
 
-    /// <summary>
-    /// Prefix patch for <c>GameInfoPopup.OnMainButtonClicked</c>. It compares the checksum of the game in the popup before the game opens.
-    /// </summary>
-    /// <param name="__instance">The game info popup.</param>
-    /// <returns>False to stop the game from opening when the checksums are different. True to let the original method run.</returns>
+    //// <summary>
+    //// Prefix patch for <c>GameInfoPopup.OnMainButtonClicked</c>. It compares the checksum of the game in the popup before the game opens.
+    //// </summary>
+    //// <param name="__instance">The game info popup.</param>
+    //// <returns>False to stop the game from opening when the checksums are different. True to let the original method run.</returns>
     // [HarmonyPrefix]
     // [HarmonyPatch(typeof(GameInfoPopup), nameof(GameInfoPopup.OnMainButtonClicked))]
     // private static bool GameInfoPopup_OnMainButtonClicked(GameInfoPopup __instance)
@@ -327,10 +327,10 @@ internal static class Compatibility
         return CheckSignatures(__instance.ResumeSingleplayerGame, saveFiles[0]);
     }
 
-    /// <summary>
-    /// Postfix patch for <c>GameInfoPopup.DeletePaPGame</c>. It deletes the saved checksum of the pass-and-play game that the user deleted.
-    /// </summary>
-    /// <param name="__instance">The game info popup of the deleted game.</param>
+    //// <summary>
+    //// Postfix patch for <c>GameInfoPopup.DeletePaPGame</c>. It deletes the saved checksum of the pass-and-play game that the user deleted.
+    //// </summary>
+    //// <param name="__instance">The game info popup of the deleted game.</param>
     // [HarmonyPostfix]
     // [HarmonyPatch(typeof(GameInfoPopup), nameof(GameInfoPopup.DeletePaPGame))]
     // private static void GameInfoPopup_DeletePaPGame(GameInfoPopup __instance)
