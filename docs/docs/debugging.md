@@ -47,7 +47,7 @@ In debug mode, the hub has a **Dump** button. It writes the data of the running 
 | `Localization/localization_<category>.csv` | All terms of each localization category, with one column per language. |
 | `Sprites/<atlas>/<sprite>.png` | Every sprite of every loaded atlas. |
 | `Sprites/<atlas>/sprites_<atlas>.json` | The pixels per unit and the pivot of each sprite, in the [sprites file format](sprites.md). |
-| `Prefabs/prefabs.json` | Every vanilla unit, improvement and resource prefab, in the [prefab file format](prefabs.md). |
+| `Prefabs/unitPrefab_*.json`, `Prefabs/improvementPrefab_*.json`, `Prefabs/resourcePrefab_*.json` | Every vanilla unit, improvement and resource prefab, each in its own file, in the [prefab file format](prefabs.md). A unit file name has the unit type, then the tribe and the skin if the prefab is not the default one, for example `unitPrefab_warrior.json` or `unitPrefab_{unit}_{tribe}_{skin}.json`. You can copy a file into a mod as it is. |
 | `preview_<tribe>.json` | The tiles of the preview map of each tribe, in the [preview format](tribe-previews.md). |
 
 > [!TIP]
@@ -55,7 +55,7 @@ In debug mode, the hub has a **Dump** button. It writes the data of the running 
 
 The dump contains the *vanilla* GLD, without the patches of your mods. The sprite dump contains only the atlases that are loaded at the time, so dump while a game is open to get the in-game sprites.
 
-The dump writes all sprite names in lowercase, also in `prefabs.json`. PolyMod reads sprite names in any case and finds the game sprite with the same name, so you can copy the dumped names as they are.
+The dump writes all sprite names in lowercase, also in the prefab files. PolyMod reads sprite names in any case and finds the game sprite with the same name, so you can copy the dumped names as they are.
 
 ## Hot reloading visuals
 
