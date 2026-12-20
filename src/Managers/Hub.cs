@@ -48,6 +48,10 @@ internal static class Hub
     private const float VERSION_LABEL_MARGIN = 15f;
     private const float ROUND_BUTTON_TITLE_GAP = 10f;
     private const string INTRO = "intro.mp4";
+    /// <summary>The number of seconds after the start of the intro video, after which the game can skip a video that does not play.</summary>
+    private const float INTRO_TIMEOUT = 15f;
+    /// <summary>The time, in seconds since startup, when the intro video started.</summary>
+    private static float introStartTime;
 
     private const KeyCode HOTKEY_MODIFIER = KeyCode.LeftControl;
     private const KeyCode HOTKEY_MODIFIER_ALTERNATIVE = KeyCode.RightControl;
@@ -104,8 +108,8 @@ internal static class Hub
 
     /// <summary>
     /// Prefix patch for <c>SplashController.LoadAndPlayClip</c>. It replaces the splash video with the PolyMod intro video.
-    /// The patch writes the embedded <c>intro.mp4</c> resource to the persistent data folder and plays that file.
-    /// The write starts asynchronously and the patch does not wait for it to complete.
+    /// The patch writes the embedded <see cref="INTRO"/> resource to the persistent data folder and plays that file.
+    /// It writes the file only if the file on disk is different, and it finishes the write before the video starts.
     /// </summary>
     /// <param name="__instance">The splash controller that plays the video.</param>
     /// <returns>Always false, so the original method does not run.</returns>
@@ -114,11 +118,37 @@ internal static class Hub
     private static bool SplashController_LoadAndPlayClip(SplashController __instance)
     {
         string path = Path.Combine(Application.persistentDataPath, INTRO);
-        File.WriteAllBytesAsync(path, Plugin.GetResource(INTRO).ReadBytes());
-        __instance.lastPlayTime = Time.realtimeSinceStartup;
+        byte[] video = Plugin.GetResource(INTRO).ReadBytes();
+        if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(video))
+            File.WriteAllBytes(path, video);
+        introStartTime = Time.realtimeSinceStartup;
+        __instance.lastPlayTime = introStartTime;
         __instance.videoPlayer.url = path;
         __instance.videoPlayer.Play();
         return false;
+    }
+
+    /// <summary>
+    /// Prefix patch for <c>SplashController.Update</c>. It stops the game from skipping the intro video while the video is still loading.
+    /// </summary>
+    /// <remarks>
+    /// The game skips the splash when the video player is not playing one second after the video started.
+    /// A video that plays from a file takes time to prepare, and a longer video or one with a higher profile can take more than one second.
+    /// While the video is not prepared, or it has not reached its last frame, the patch moves the start time forward, so the check does not skip it.
+    /// After <see cref="INTRO_TIMEOUT"/> seconds the patch stops doing this, so a video that cannot play does not block the game.
+    /// </remarks>
+    /// <param name="__instance">The splash controller that plays the video.</param>
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(SplashController), nameof(SplashController.Update))]
+    private static void SplashController_Update(SplashController __instance)
+    {
+        var player = __instance.videoPlayer;
+        if (player == null || !player.enabled || player.isPlaying)
+            return;
+        if (Time.realtimeSinceStartup - introStartTime > INTRO_TIMEOUT)
+            return;
+        if (!player.isPrepared || player.frame + 1 < (long)player.frameCount)
+            __instance.lastPlayTime = Time.realtimeSinceStartup;
     }
 
     /// <summary>
@@ -163,7 +193,7 @@ internal static class Hub
     /// <param name="screenSize">The screen size that the game uses for this layout.</param>
     [HarmonyPostfix]
     [HarmonyPatch(typeof(StartScreen_UI2), nameof(StartScreen_UI2.RunLayout))]
-    private static void StartScreen_UI2_RunLayout(StartScreen_UI2 __instance, ScreenBase_UI2.ScreenSize screenSize)
+    private static void StartScreen_UI2_RunLayout(StartScreen_UI2 __instance, ScreenSize screenSize)
     {
         if (polyModButton == null || polyModVersion == null)
         {

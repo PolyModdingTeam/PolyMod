@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Il2CppSystem.Linq;
+using Polytopia.Data;
 using PolyMod.Json;
 using PolytopiaBackendBase.Common;
 using UnityEngine;
@@ -239,33 +240,56 @@ internal static class Dumper
     }
 
     /// <summary>
-    /// Writes the unit, improvement, and resource prefabs to <c>prefabs.json</c> in <see cref="Plugin.PREFABS_DUMP_PATH"/>.
+    /// Writes each unit, improvement, and resource prefab to its own file in <see cref="Plugin.PREFABS_DUMP_PATH"/>.
     /// </summary>
     /// <remarks>
-    /// The method writes the file in the <see cref="PrefabsInfo"/> format.
-    /// The units come from <see cref="Prefabs.unitsNew"/>, and the improvements and resources come from <c>PrefabManager</c>.
+    /// <para>
+    /// The files have the names and the formats that the loader reads from a mod, so a mod can use a dumped file as it is:
+    /// <c>unitPrefab_{unit}.json</c> in the <see cref="UnitPrefabInfo"/> format, <c>improvementPrefab_{improvement}.json</c> in the
+    /// <see cref="ImprovementPrefabInfo"/> format, and <c>resourcePrefab_{resource}.json</c> in the <see cref="ResourcePrefabInfo"/> format.
+    /// The name of a unit file also has the tribe when the tribe is not <c>None</c>, and the skin when the skin is not <c>Default</c>.
+    /// All the names after the prefix are lowercase.
+    /// </para>
+    /// <para>
+    /// Before it writes, the method deletes the prefab files of an earlier dump, so no file of a prefab that no longer exists stays.
+    /// The units, improvements and resources come from <c>PrefabManager</c>.
     /// The method skips each prefab that has no <c>SkinVisualsReference</c>.
     /// It does not write weapon prefabs.
     /// If an error occurs, the method writes it to the log.
+    /// </para>
     /// </remarks>
     internal static void DumpPrefabs()
     {
         try
         {
             Directory.CreateDirectory(Plugin.PREFABS_DUMP_PATH);
-            PrefabsInfo prefabsInfo = new();
+            foreach (string pattern in new[] { "prefabs*.json", "unitPrefab_*.json", "improvementPrefab_*.json", "resourcePrefab_*.json" })
+            {
+                foreach (string oldFile in Directory.GetFiles(Plugin.PREFABS_DUMP_PATH, pattern))
+                    File.Delete(oldFile);
+            }
+
+            HashSet<string> writtenNames = new(StringComparer.OrdinalIgnoreCase);
+            int count = 0;
 
             foreach (PrefabManager.UnitPrefabData unitPrefabData in PrefabManager.instance.unitPrefabs)
             {
                 List<VisualPartInfo>? visualParts = CollectVisualParts(unitPrefabData.prefab, unitPrefabData.type);
                 if (visualParts == null) continue;
 
-                prefabsInfo.units.Add(new UnitPrefabInfo
+                string name = EnumCache<UnitData.Type>.GetName(unitPrefabData.type);
+                if (unitPrefabData.tribe != TribeType.None)
+                    name += "_" + EnumCache<TribeType>.GetName(unitPrefabData.tribe);
+                if (unitPrefabData.skin != SkinType.Default)
+                    name += "_" + EnumCache<SkinType>.GetName(unitPrefabData.skin);
+
+                WritePrefabFile("unitPrefab", name, new UnitPrefabInfo
                 {
                     headPositionMarker = GetHeadPositionMarkerName(unitPrefabData.prefab),
                     skinnedKey = new SkinnedKey(unitPrefabData.type, unitPrefabData.tribe, unitPrefabData.skin),
                     visualParts = visualParts,
-                });
+                }, writtenNames);
+                count++;
             }
 
             foreach (PrefabManager.ImprovementPrefabData improvementPrefabData in PrefabManager.instance.improvementPrefabs)
@@ -273,11 +297,12 @@ internal static class Dumper
                 List<VisualPartInfo>? visualParts = CollectVisualParts(improvementPrefabData.prefab, improvementPrefabData.type);
                 if (visualParts == null) continue;
 
-                prefabsInfo.improvements.Add(new ImprovementPrefabInfo
+                WritePrefabFile("improvementPrefab", EnumCache<ImprovementData.Type>.GetName(improvementPrefabData.type), new ImprovementPrefabInfo
                 {
                     improvementType = improvementPrefabData.type,
                     visualParts = visualParts,
-                });
+                }, writtenNames);
+                count++;
             }
 
             foreach (PrefabManager.ResourcePrefabData resourcePrefabData in PrefabManager.instance.resourcePrefabs)
@@ -285,42 +310,44 @@ internal static class Dumper
                 List<VisualPartInfo>? visualParts = CollectVisualParts(resourcePrefabData.prefab, resourcePrefabData.type);
                 if (visualParts == null) continue;
 
-                prefabsInfo.resources.Add(new ResourcePrefabInfo
+                WritePrefabFile("resourcePrefab", EnumCache<ResourceData.Type>.GetName(resourcePrefabData.type), new ResourcePrefabInfo
                 {
                     resourceType = resourcePrefabData.type,
                     visualParts = visualParts,
-                });
+                }, writtenNames);
+                count++;
             }
 
-            // TODO
-            // foreach (var entry in PrefabManager.weapons)
-            // {
-            //     WeaponGFX weaponGFX = entry.Value;
-            //     prefabsInfo.weapons.Add(new WeaponPrefabInfo
-            //     {
-            //         weaponEnum = entry.Key,
-            //         spriteName = weaponGFX.defaultSprite.name,
-            //         pathType = weaponGFX.pathType,
-            //         pathMode = weaponGFX.pathMode,
-            //         pathResolution = weaponGFX.pathResolution,
-            //         pathEase = weaponGFX.pathEase,
-            //         lookAheadOffset = weaponGFX.lookAheadOffset,
-            //         handleAngleOffset = weaponGFX.handleAngleOffset,
-            //         sfxType = SFXTypes.None, //TODO
-            //         weaponPuffInfo = null, //TODO
-            //         weaponRangedInfo = null //TODO
-            //     });
-            // }
+            // TODO: weapon prefabs. See the history of this file for the old commented-out WeaponPrefabInfo code.
 
-            File.WriteAllText(
-                Path.Combine(Plugin.PREFABS_DUMP_PATH, "prefabs.json"),
-                JsonSerializer.Serialize(prefabsInfo, INDENTED_WITH_VECTORS)
-            );
+            Plugin.logger.LogInfo($"Dumped {count.ToString(System.Globalization.CultureInfo.InvariantCulture)} prefabs");
         }
         catch (Exception exception)
         {
             Plugin.logger.LogError($"Dumping prefabs failed: {exception}");
         }
+    }
+
+    /// <summary>
+    /// Writes one prefab info to <c>{prefix}_{name}.json</c> in <see cref="Plugin.PREFABS_DUMP_PATH"/>.
+    /// The name is lowercase. If the file name is already used in this dump, the method adds a number to the name.
+    /// </summary>
+    /// <typeparam name="T">The type of the prefab info.</typeparam>
+    /// <param name="prefix">The file name prefix that the loader reads, for example <c>unitPrefab</c>.</param>
+    /// <param name="name">The name of the prefab.</param>
+    /// <param name="info">The prefab info to write.</param>
+    /// <param name="writtenNames">The file names already written in this dump.</param>
+    private static void WritePrefabFile<T>(string prefix, string name, T info, HashSet<string> writtenNames)
+    {
+        string baseName = $"{prefix}_{name.ToLowerInvariant()}";
+        string fileName = baseName;
+        for (int i = 2; !writtenNames.Add(fileName); i++)
+            fileName = $"{baseName}_{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+
+        File.WriteAllText(
+            Path.Combine(Plugin.PREFABS_DUMP_PATH, fileName + ".json"),
+            JsonSerializer.Serialize(info, INDENTED_WITH_VECTORS)
+        );
     }
 
     /// <summary>

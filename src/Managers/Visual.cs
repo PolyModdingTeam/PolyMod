@@ -150,7 +150,7 @@ public static class Visual
     /// <param name="maximum">The maximum width in canvas units. With a fixed width, this is the width of the popup.</param>
     public record PopupWidth(BasicPopupLegacy popup, float share, float maximum);
 
-    private const int BASIC_POPUP_LEGACY_ID = 29;
+    private const int BASIC_POPUP_LEGACY_ID = 27;
 
     /// <summary>
     /// The width of the game's own popups, in canvas units.

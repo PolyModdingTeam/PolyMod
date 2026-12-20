@@ -25,7 +25,7 @@ PolyMod lets you play Polytopia with new tribes, units, buildings, skins and muc
 
 ## Installation
 
-1. Download the **PolyMod Launcher** from [polymod.dev/download](https://polymod.dev/download/).
+1. Download the **PolyMod Launcher** from [polymod.dev/download](https://polymod.dev/download).
 2. Install PolyMod with the launcher.
 3. Start Polytopia from the launcher.
 

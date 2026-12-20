@@ -4,7 +4,7 @@ This guide makes a small mod that changes the warrior and adds a new unit. It ta
 
 ## 1. Install PolyMod
 
-Install PolyMod with the [PolyMod Launcher](https://polymod.dev/download/) and start the game once from the launcher. PolyMod then makes the `Mods` folder in the game folder.
+Install PolyMod with the [PolyMod Launcher](https://polymod.dev/download) and start the game once from the launcher. PolyMod then makes the `Mods` folder in the game folder.
 
 ## 2. Make the mod folder
 
@@ -106,7 +106,7 @@ Underscores in the key become dots. See [Localization](localization.md).
 Without a prefab, a new unit uses a fallback look. To build a real look, add a unit prefab and textures. The easiest way is to start from a dumped vanilla prefab:
 
 1. Turn on debug mode in the hub config, open the hub again, and press **Dump**. See [Debugging and dumping](debugging.md).
-2. In `DumpedData/Prefabs/prefabs.json`, copy the entry of a unit whose shape you like.
+2. In `DumpedData/Prefabs`, copy the `unitPrefab_*.json` file of a unit whose shape you like.
 3. Save it as `unitPrefab_lancer.json` in your mod, and change `skinnedKey.unitType` to `lancer`.
 4. Change the `defaultSpriteName` of the visual parts to your own names, and add `.png` files with those names.
 

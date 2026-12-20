@@ -151,12 +151,10 @@ public static class Main
     /// Adds each tribe in <see cref="Registry.customTribes"/> to the list of unlocked tribes.
     /// </summary>
     /// <param name="__result">The list of unlocked tribes. The method adds the custom tribes to it.</param>
-    /// <param name="forceUpdate">The value from the original call. The method does not use it.</param>
     [HarmonyPostfix]
     [HarmonyPatch(typeof(PurchaseManager), nameof(PurchaseManager.GetUnlockedTribes))]
     private static void PurchaseManager_GetUnlockedTribes(
-        ref Il2CppSystem.Collections.Generic.List<TribeType> __result,
-        bool forceUpdate = false
+        ref Il2CppSystem.Collections.Generic.List<TribeType> __result
     )
     {
         foreach (var tribe in Registry.customTribes) __result.Add(tribe);
