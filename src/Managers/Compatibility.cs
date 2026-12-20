@@ -293,36 +293,19 @@ internal static class Compatibility
     }
 
     /// <summary>
-    /// Prefix patch for <c>PassAndPlayGamePopupController.OpenGame</c>. The open button of a pass-and-play game popup calls that method.
-    /// The patch compares the checksum of the game before the game opens.
+    /// Prefix patch for <c>GameInfoPopup.OnMainButtonClicked</c>. It compares the checksum of the game in the popup before the game opens.
     /// </summary>
     /// <remarks>
-    /// Since game version 2.18.3, this popup takes the place of <c>GameInfoPopup</c>.
+    /// Game version 2.17.3, which the Epic build uses, still has <c>GameInfoPopup</c>. Version 2.18.3 replaces it with
+    /// <c>PassAndPlayGamePopupController</c> and <c>GamePopupController</c>.
     /// </remarks>
-    /// <param name="__instance">The popup controller of the game.</param>
+    /// <param name="__instance">The game info popup.</param>
     /// <returns>False to stop the game from opening when the checksums are different. True to let the original method run.</returns>
     [HarmonyPrefix]
-    [HarmonyPatch(typeof(PassAndPlayGamePopupController), nameof(PassAndPlayGamePopupController.OpenGame))]
-    private static bool PassAndPlayGamePopupController_OpenGame(PassAndPlayGamePopupController __instance)
+    [HarmonyPatch(typeof(GameInfoPopup), nameof(GameInfoPopup.OnMainButtonClicked))]
+    private static bool GameInfoPopup_OnMainButtonClicked(GameInfoPopup __instance)
     {
-        if (__instance.gameSummaryViewModel == null)
-            return true;
-        return CheckSignatures(__instance.OpenGame, __instance.gameSummaryViewModel.GameId);
-    }
-
-    /// <summary>
-    /// Prefix patch for <c>GamePopupController.OpenGame</c>. The open button of a multiplayer game popup calls that method.
-    /// The patch compares the checksum of the game before the game opens. A game without a saved checksum, which is normal for online games, opens without a check.
-    /// </summary>
-    /// <param name="__instance">The popup controller of the game.</param>
-    /// <returns>False to stop the game from opening when the checksums are different. True to let the original method run.</returns>
-    [HarmonyPrefix]
-    [HarmonyPatch(typeof(GamePopupController), nameof(GamePopupController.OpenGame))]
-    private static bool GamePopupController_OpenGame(GamePopupController __instance)
-    {
-        if (__instance.gameSummaryViewModel == null)
-            return true;
-        return CheckSignatures(__instance.OpenGame, __instance.gameSummaryViewModel.GameId);
+        return CheckSignatures(__instance.OnMainButtonClicked, __instance.gameId);
     }
 
     /// <summary>
@@ -349,18 +332,17 @@ internal static class Compatibility
     }
 
     /// <summary>
-    /// Postfix patch for <c>PassAndPlayGamePopupController.DeleteGame</c>. It deletes the saved checksum of the pass-and-play game that the user deleted.
+    /// Postfix patch for <c>GameInfoPopup.DeletePaPGame</c>. It deletes the saved checksum of the pass-and-play game that the user deleted.
     /// </summary>
     /// <remarks>
-    /// Since game version 2.18.3, this popup takes the place of <c>GameInfoPopup.DeletePaPGame</c>.
+    /// Game version 2.17.3, which the Epic build uses, still has <c>GameInfoPopup</c>. Version 2.18.3 replaces it with <c>PassAndPlayGamePopupController.DeleteGame</c>.
     /// </remarks>
-    /// <param name="__instance">The popup controller of the deleted game.</param>
+    /// <param name="__instance">The game info popup of the deleted game.</param>
     [HarmonyPostfix]
-    [HarmonyPatch(typeof(PassAndPlayGamePopupController), nameof(PassAndPlayGamePopupController.DeleteGame))]
-    private static void PassAndPlayGamePopupController_DeleteGame(PassAndPlayGamePopupController __instance)
+    [HarmonyPatch(typeof(GameInfoPopup), nameof(GameInfoPopup.DeletePaPGame))]
+    private static void GameInfoPopup_DeletePaPGame(GameInfoPopup __instance)
     {
-        if (__instance.gameSummaryViewModel != null)
-            DeleteStateChecksum(__instance.gameSummaryViewModel.GameId);
+        DeleteStateChecksum(__instance.gameId);
     }
 
     /// <summary>

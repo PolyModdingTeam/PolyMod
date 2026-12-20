@@ -181,52 +181,58 @@ public static class TribePreviews
     /// The preview images of the tribe selection screen, keyed by the mix tribe, the tribe and the skin.
     /// </summary>
     /// <remarks>
-    /// The game caches each image in <c>TribePreviewRegistry.tribePreviewCache</c> with the key <c>mixTribe * 10000 + tribe * 100 + skin</c>.
-    /// That key is unique only for ids below 100. The ids of custom skins and tribes start at <see cref="Plugin.AUTOIDX_STARTS_FROM"/>,
-    /// so two previews can get the same key. For example, the first custom skin of Kickoo (8 * 100 + 1000) has the key of the default Cymanti preview (18 * 100 + 0),
-    /// and the preview that the user opens first is then shown for both. This cache has a key without collisions,
-    /// and <see cref="SelectTribePopup_SetBackground_Prefix"/> puts the correct image under the game key before the game reads it.
+    /// The game caches each image in <c>TribePreviewRegistry.tribePreviewCache</c> with an int key such as <c>tribe * 100 + skin</c>.
+    /// The exact formula changes between game versions, but in each of them the key is unique only for ids below 100.
+    /// The ids of custom skins and tribes start at <see cref="Plugin.AUTOIDX_STARTS_FROM"/>, so two previews can get the same key.
+    /// For example, the first custom skin of Kickoo (8 * 100 + 1000) has the key of the default Cymanti preview (18 * 100 + 0),
+    /// and the preview that the user opens first is then shown for both.
+    /// This cache has a key without collisions. <see cref="SelectTribePopup_SetBackground_Prefix"/> and <see cref="SelectTribePopup_SetBackground_CachePostfix"/>
+    /// use it in place of the cache of the game, so they do not depend on the formula of the game.
     /// </remarks>
     private static readonly Dictionary<(TribeType mixTribe, TribeType tribe, SkinType skin), Texture2D> previewImageCache = new();
 
     /// <summary>
-    /// Gets the key of a preview in <see cref="previewImageCache"/> and the key that the game uses for it in <c>TribePreviewRegistry.tribePreviewCache</c>.
+    /// Gets the key of a preview in <see cref="previewImageCache"/>.
     /// </summary>
     /// <param name="popup">The tribe selection popup.</param>
-    /// <param name="gameKey">The key of the game, with the same formula as <c>SelectTribePopup.SetBackground</c>.</param>
-    /// <returns>The key without collisions.</returns>
-    private static (TribeType mixTribe, TribeType tribe, SkinType skin) GetPreviewKey(SelectTribePopup popup, out int gameKey)
+    /// <returns>The mix tribe, or <c>None</c> if there is no mix tribe, the tribe and the skin of the popup.</returns>
+    private static (TribeType mixTribe, TribeType tribe, SkinType skin) GetPreviewKey(SelectTribePopup popup)
     {
         TribeType mixTribe = popup.mixTribeData != null ? popup.mixTribeData.type : TribeType.None;
-        TribeType tribe = popup.tribeData.type;
-        SkinType skin = popup.SkinType;
-        gameKey = (int)mixTribe * 100 * 100 + (int)tribe * 100 + (int)skin;
-        return (mixTribe, tribe, skin);
+        return (mixTribe, popup.tribeData.type, popup.SkinType);
     }
 
     /// <summary>
     /// A Harmony prefix on <c>SelectTribePopup.SetBackground</c>. It fixes the key collisions of the preview image cache of the game.
-    /// If <see cref="previewImageCache"/> has the image of this preview, the patch puts it under the game key, so the game shows it.
-    /// If not, the patch removes the image under the game key, which can belong to another preview, so the game makes a new image.
-    /// The original method always runs. See <see cref="previewImageCache"/>.
     /// </summary>
+    /// <remarks>
+    /// If <see cref="previewImageCache"/> has the image of this preview, the patch shows it, as the cached branch of the original method does, and skips the original method.
+    /// If not, the patch empties the cache of the game, which can have an image of another preview under the same key, and lets the original method make a new image.
+    /// The images stay in <see cref="previewImageCache"/>, so emptying the cache of the game does not lose them. See <see cref="previewImageCache"/>.
+    /// </remarks>
     /// <param name="__instance">The tribe selection popup.</param>
+    /// <returns>False if the patch showed a cached image. True to let the original method make the image.</returns>
     [HarmonyPrefix]
     [HarmonyPatch(typeof(SelectTribePopup), nameof(SelectTribePopup.SetBackground))]
-    private static void SelectTribePopup_SetBackground_Prefix(SelectTribePopup __instance)
+    private static bool SelectTribePopup_SetBackground_Prefix(SelectTribePopup __instance)
     {
         if (__instance.tribeData == null)
-            return;
+            return true;
 
-        var key = GetPreviewKey(__instance, out int gameKey);
-        if (previewImageCache.TryGetValue(key, out Texture2D? texture) && texture != null)
-            TribePreviewRegistry.tribePreviewCache[gameKey] = texture;
-        else
-            TribePreviewRegistry.tribePreviewCache.Remove(gameKey);
+        if (previewImageCache.TryGetValue(GetPreviewKey(__instance), out Texture2D? texture) && texture != null)
+        {
+            __instance.worldPreviewRawImage.texture = texture;
+            __instance.worldPreviewRawImage.color = Color.white;
+            return false;
+        }
+
+        TribePreviewRegistry.tribePreviewCache.Clear();
+        return true;
     }
 
     /// <summary>
-    /// A Harmony postfix on <c>SelectTribePopup.SetBackground</c>. It keeps the image that the game cached for this preview in <see cref="previewImageCache"/>.
+    /// A Harmony postfix on <c>SelectTribePopup.SetBackground</c>. It keeps the image that the original method made in <see cref="previewImageCache"/>.
+    /// The prefix emptied the cache of the game before the original method ran, so the only image in that cache is the new one.
     /// </summary>
     /// <param name="__instance">The tribe selection popup.</param>
     [HarmonyPostfix]
@@ -236,9 +242,18 @@ public static class TribePreviews
         if (__instance.tribeData == null)
             return;
 
-        var key = GetPreviewKey(__instance, out int gameKey);
-        if (TribePreviewRegistry.tribePreviewCache.TryGetValue(gameKey, out Texture2D texture) && texture != null)
-            previewImageCache[key] = texture;
+        var key = GetPreviewKey(__instance);
+        if (previewImageCache.TryGetValue(key, out Texture2D? cached) && cached != null)
+            return;
+
+        foreach (var entry in TribePreviewRegistry.tribePreviewCache)
+        {
+            if (entry.Value != null)
+            {
+                previewImageCache[key] = entry.Value;
+                return;
+            }
+        }
     }
 
     /// <summary>
