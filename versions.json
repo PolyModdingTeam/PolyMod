@@ -1,12 +1,12 @@
 {
-    "2.0.0.epic": {
+    "2.0.0-epic": {
         "polytopiaVersion": "2.17.3.16375",
         "platforms": [
             {
                 "type": "win",
                 "subtype": "epic",
                 "bepinexZip": "https://builds.bepinex.dev/projects/bepinex_be/788/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788%2B5b766a3.zip",
-                "polymodDll": "https://github.com/PolyModdingTeam/PolyMod/releases/download/v2.0.0.epic/PolyMod.dll",
+                "polymodDll": "https://github.com/PolyModdingTeam/PolyMod/releases/download/v2.0.0-epic/PolyMod.dll",
                 "additionalZip": ""
             }
         ]
@@ -18,6 +18,12 @@
                 "type": "win",
                 "subtype": "steam",
                 "bepinexZip": "https://builds.bepinex.dev/projects/bepinex_be/788/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788%2B5b766a3.zip",
+                "polymodDll": "https://github.com/PolyModdingTeam/PolyMod/releases/download/v2.0.0/PolyMod.dll",
+                "additionalZip": ""
+            },
+            {
+                "type": "android",
+                "bepinexZip": "",
                 "polymodDll": "https://github.com/PolyModdingTeam/PolyMod/releases/download/v2.0.0/PolyMod.dll",
                 "additionalZip": ""
             }
