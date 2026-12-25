@@ -6,6 +6,8 @@ using System.Diagnostics;
 using System.Text.Json;
 using UnityEngine;
 using PolytopiaBackendBase.Common;
+using PolytopiaBackendBase.Auth;
+using PolytopiaBackendBase;
 
 namespace PolyMod.Managers;
 
@@ -178,6 +180,66 @@ public static class Main
                 return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// Replace the Android login flow to skip Google Play Games SDK entirely.
+    /// Uses deviceUniqueIdentifier as the auth code for the Polydystopia backend.
+    /// </summary>
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(PolytopiaBackendAdapter), nameof(PolytopiaBackendAdapter.LoginPlatformAndroid))]
+    public static bool LoginPlatformAndroid_Prefix(
+        ref Il2CppSystem.Threading.Tasks.Task<ServerResponse<PolytopiaToken>> __result,
+        PolytopiaBackendAdapter __instance)
+    {
+        // Mark social login as cached so the post-login flow doesn't bail out
+        __instance.HasSocialLoginCached = true;
+
+        var model = new LoginGooglePlayBindingModel();
+        model.AuthCode = SystemInfo.deviceUniqueIdentifier;
+        model.DeviceId = SystemInfo.deviceUniqueIdentifier;
+        model.GameVersion = new Il2CppSystem.Nullable<int>(VersionManager.GameVersion);
+
+        Plugin.logger.LogInfo("Android login");
+        __result = __instance.LoginGooglePlay(model);
+        return false;
+    }
+
+    /// <summary>
+    /// On android Firebase cannot initialize inside the launcher process (its config lives in the game APK's resources, and the native lib may be unreachable there).
+    /// We try to skip Firebase completely.
+    /// </summary>
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(AnalyticsManager), nameof(AnalyticsManager.InitFirebase))]
+    private static bool AnalyticsManager_InitFirebase()
+    {
+        return false;
+    }
+
+    /// <summary>
+    /// On android Firebase cannot initialize inside the launcher process (its config lives in the game APK's resources, and the native lib may be unreachable there).
+    /// We try to skip Firebase completely. isFirebaseInitialized deliberately stays false:
+    /// pretending Firebase is up could wake isFirebaseInitialized-guarded code paths
+    /// (e.g. HandleOpenedThroughNotification on every app resume).
+    /// </summary>
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(FirebaseMessagingManager), nameof(FirebaseMessagingManager.Init))]
+    private static bool FirebaseMessagingManager_Init()
+    {
+        return false;
+    }
+
+    /// <summary>
+    /// RequestPushNotificationPermissions (the push-notification row in LoginDetails) calls
+    /// InitAsync directly, bypassing Init — with isFirebaseInitialized kept false that would
+    /// still reach Firebase, so hand back a completed task instead.
+    /// </summary>
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(FirebaseMessagingManager), nameof(FirebaseMessagingManager.InitAsync))]
+    private static bool FirebaseMessagingManager_InitAsync(ref Il2CppSystem.Threading.Tasks.Task __result)
+    {
+        __result = Il2CppSystem.Threading.Tasks.Task.CompletedTask;
+        return false;
     }
 
     /// <summary>
