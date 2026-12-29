@@ -180,6 +180,7 @@ public partial class Plugin : BepInEx.Unity.IL2CPP.BasePlugin
         UpdateConsole();
         logger = Log;
         ConfigFile.CoreConfig[new("Logging.Disk", "WriteUnityLog")].BoxedValue = true;
+        DiskLogListener.BlacklistedSources.Remove("Unity");
 
         CaptureLaunchData();
 

@@ -22,5 +22,54 @@
                 "additionalZip": ""
             }
         ]
+    },
+    "2.0.1": {
+        "polytopiaVersion": "2.18.3.16970",
+        "platforms": [
+            {
+                "type": "win",
+                "subtype": "steam",
+                "bepinexZip": "https://builds.bepinex.dev/projects/bepinex_be/788/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788%2B5b766a3.zip",
+                "polymodDll": "https://github.com/PolyModdingTeam/PolyMod/releases/download/v2.0.1/PolyMod.dll",
+                "additionalZip": ""
+            }
+        ]
+    },
+    "2.0.2": {
+        "polytopiaVersion": "2.18.3.16970",
+        "platforms": [
+            {
+                "type": "win",
+                "subtype": "steam",
+                "bepinexZip": "https://builds.bepinex.dev/projects/bepinex_be/788/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788%2B5b766a3.zip",
+                "polymodDll": "https://github.com/PolyModdingTeam/PolyMod/releases/download/v2.0.2/PolyMod.dll",
+                "additionalZip": ""
+            },
+            {
+                "type": "android",
+                "bepinexZip": "",
+                "polymodDll": "https://github.com/PolyModdingTeam/PolyMod/releases/download/v2.0.2/PolyMod.dll",
+                "additionalZip": ""
+            }
+        ]
+    },
+    "2.0.2-epic": {
+        "polytopiaVersion": "2.17.3.16375",
+        "platforms": [
+            {
+                "type": "win",
+                "subtype": "epic",
+                "bepinexZip": "https://builds.bepinex.dev/projects/bepinex_be/788/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788%2B5b766a3.zip",
+                "polymodDll": "https://github.com/PolyModdingTeam/PolyMod/releases/download/v2.0.2-epic/PolyMod.dll",
+                "additionalZip": ""
+            },
+            {
+                "type": "android",
+                "subtype": "epic",
+                "bepinexZip": "",
+                "polymodDll": "https://github.com/PolyModdingTeam/PolyMod/releases/download/v2.0.2-epic/PolyMod.dll",
+                "additionalZip": ""
+            }
+        ]
     }
 }
